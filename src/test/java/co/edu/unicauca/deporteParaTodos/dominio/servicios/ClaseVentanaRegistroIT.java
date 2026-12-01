@@ -107,6 +107,7 @@ class ClaseVentanaRegistroIT {
     private Grupo grupoConHorario;
     private Grupo grupoSinHorario;
     private Grupo grupoTodosLosDias;
+    private Grupo grupoSoloOtroDia;
     private LocalDate hoy;
 
     @BeforeAll
@@ -143,6 +144,13 @@ class ClaseVentanaRegistroIT {
                 grupoConHorario.getAnio(), grupoConHorario.getIterable(), diaDeHoy, "14:00", "16:00", "Cancha", 0));
 
         grupoSinHorario = crearGrupo("SIN-" + sufijo, instructorA, hoy);
+
+        // Grupo con franja UNICAMENTE en el dia de la semana de manana: "hoy" es un dia sin franja que ademas
+        // siempre esta dentro de la ventana del Instructor (una fecha pasada no lo esta el dia 1 del mes).
+        grupoSoloOtroDia = crearGrupo("OTRODIA-" + sufijo, instructorA, hoy);
+        horarioServicio.insertarHorario(new Horario(null, CATEGORIA, grupoSoloOtroDia.getCurso(),
+                grupoSoloOtroDia.getAnio(), grupoSoloOtroDia.getIterable(),
+                CalculadoraDuracionClase.nombreDia(hoy.plusDays(1).getDayOfWeek()), "09:00", "10:00", "Cancha", 0));
 
         // SCRUM-80 (correccion del cliente, 15 oct 2026): grupo con una franja en
         // CADA dia de la semana -- lo usan los tests de plazo/prorroga que
@@ -328,10 +336,11 @@ class ClaseVentanaRegistroIT {
 
     @Test
     void postClase_instructorDiaSinFranjaEnGrupoConHorarioOtroDia_retorna422Nuevo() throws Exception {
-        // grupoConHorario SI tiene franja, pero no en hoy.minusDays(1) (dia distinto).
+        // grupoSoloOtroDia SI tiene franja, pero no en el dia de la semana de hoy. La fecha es hoy para que el
+        // rechazo venga de la regla de dia-en-horario (GC-0024) y nunca del plazo de registro (GC-0019).
         mockMvc.perform(post("/api/v2/claseGrupo")
                         .contentType("application/json")
-                        .content(payloadClase(grupoConHorario, hoy.minusDays(1), 1, 0, null))
+                        .content(payloadClase(grupoSoloOtroDia, hoy, 1, 0, null))
                         .header("Authorization", "Bearer " + buildJwt("Instructor", instructorA)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.codigoError").value("GC-0024"));

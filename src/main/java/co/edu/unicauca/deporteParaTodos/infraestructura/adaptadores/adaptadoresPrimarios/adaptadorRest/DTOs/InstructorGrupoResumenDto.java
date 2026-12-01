@@ -31,6 +31,8 @@ public class InstructorGrupoResumenDto {
     private List<HorarioDto> horarios;
     /** Campo adicional (no rompe el contrato): la clase de hoy fue marcada como no realizada. null si no. */
     private NovedadHoyDto novedadHoy;
+    /** Campo adicional (no rompe el contrato): hoy, si la asistencia de hoy ya fue registrada. null si no. */
+    private java.time.LocalDate fechaAsistenciaHoy;
 
     public static InstructorGrupoResumenDto fabricarDeModelo(InstructorGrupoResumen modelo) {
         InstructorGrupoResumenDto dto = new InstructorGrupoResumenDto();
@@ -51,6 +53,7 @@ public class InstructorGrupoResumenDto {
             dto.setNovedadHoy(new NovedadHoyDto(modelo.getNovedadHoy().getCodigo(), modelo.getNovedadHoy().getFecha(),
                     modelo.getNovedadHoy().getMotivo(), modelo.getNovedadHoy().getDescripcion()));
         }
+        dto.setFechaAsistenciaHoy(modelo.getFechaAsistenciaHoy());
         return dto;
     }
 
