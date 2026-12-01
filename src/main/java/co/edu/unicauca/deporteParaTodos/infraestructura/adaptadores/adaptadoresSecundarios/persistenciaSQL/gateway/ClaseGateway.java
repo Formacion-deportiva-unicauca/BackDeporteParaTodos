@@ -34,6 +34,14 @@ public class ClaseGateway implements IClaseGateway {
     }
 
     @Override
+    public boolean existeAsistenciaConfirmadaEnFecha(String categoria, String curso, Integer anio, Integer iterable,
+            LocalDate fecha) {
+        return repoClase
+                .existsByIdGrupoCategoriaAndIdGrupoCursoAndIdGrupoAnioAndIdGrupoIterableAndFechaAndEliminadoAndAsistenciaConfirmadaEnIsNotNull(
+                        categoria, curso, anio, iterable, fecha, 0);
+    }
+
+    @Override
     public Clase obtenerClaseEnFecha(String categoria, String curso, Integer anio, Integer iterable, LocalDate fecha) {
         Optional<ClaseEntidad> entidad = repoClase
                 .findByIdGrupoCategoriaAndIdGrupoCursoAndIdGrupoAnioAndIdGrupoIterableAndFechaAndEliminado(

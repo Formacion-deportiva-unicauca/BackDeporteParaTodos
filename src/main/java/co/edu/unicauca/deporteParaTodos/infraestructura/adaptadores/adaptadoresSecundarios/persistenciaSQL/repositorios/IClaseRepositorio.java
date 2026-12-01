@@ -33,6 +33,16 @@ public interface IClaseRepositorio extends CrudRepository<ClaseEntidad,Integer>{
         Integer eliminado
         );
 
+    // Existencia (no carga la entidad): tampoco falla si hubiera mas de una clase en la misma fecha.
+    boolean existsByIdGrupoCategoriaAndIdGrupoCursoAndIdGrupoAnioAndIdGrupoIterableAndFechaAndEliminadoAndAsistenciaConfirmadaEnIsNotNull(
+        String idGrupoCategoria,
+        String idGrupoCurso,
+        Integer idGrupoAnio,
+        Integer idGrupoIterable,
+        LocalDate fecha,
+        Integer eliminado
+        );
+
     Optional<ClaseEntidad> findByIdGrupoCategoriaAndIdGrupoCursoAndIdGrupoAnioAndIdGrupoIterableAndFechaAndEliminado(
         String idGrupoCategoria,
         String idGrupoCurso,

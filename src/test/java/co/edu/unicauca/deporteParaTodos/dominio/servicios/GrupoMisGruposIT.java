@@ -1,5 +1,7 @@
 package co.edu.unicauca.deporteParaTodos.dominio.servicios;
 
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -9,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -42,10 +45,12 @@ import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosEntrada.IHorar
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosEntrada.IImagenServicio;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosEntrada.IInscripcionServicio;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosEntrada.IInstructorServicio;
+import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IClaseGateway;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IPerfilGateway;
 import co.edu.unicauca.deporteParaTodos.dominio.excepciones.NoExisteExcepcion;
 import co.edu.unicauca.deporteParaTodos.dominio.excepciones.YaExisteElementoExcepcion;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.Categoria;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.Clase;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.Curso;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.EstadoCurso;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.EstadoInscripciones;
@@ -110,6 +115,9 @@ class GrupoMisGruposIT {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private IClaseGateway claseGateway;
 
     @Autowired
     private Clock clock;
@@ -336,6 +344,39 @@ class GrupoMisGruposIT {
         assertEquals(0, filaA2.getInscritos());
         assertEquals(0, filaA2.getEnEspera());
         assertTrue(filaA2.getHorarios().isEmpty());
+    }
+
+    // La tarjeta lee fechaAsistenciaHoy: ausente antes de confirmar (aunque la clase ya exista) y con la fecha de hoy
+    // despues. Ejercita la consulta derivada real contra la base de datos.
+    @Test
+    void misGrupos_http_informaLaAsistenciaDeHoySoloCuandoEstaConfirmada() throws Exception {
+        LocalDate hoy = LocalDate.now(clock);
+        Clase clase = new Clase();
+        clase.setCategoria(CATEGORIA);
+        clase.setCurso(CURSO_A1);
+        clase.setAnio(ANIO);
+        clase.setIterable(iterableA1);
+        clase.setIdInstructor(instructorAId);
+        clase.setFecha(hoy);
+        clase.setHoras(1);
+        clase.setMinutos(0);
+        Integer codigo = claseGateway.insertarClase(clase).getCodigo();
+        String filaA1 = "$[?(@.curso=='" + CURSO_A1 + "')].fechaAsistenciaHoy";
+        try {
+            mockMvc.perform(get("/api/v2/grupo/misGrupos")
+                    .header("Authorization", "Bearer " + buildJwt("Instructor", instructorAId)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath(filaA1, contains(nullValue())));
+
+            claseGateway.confirmarAsistencia(codigo, LocalDateTime.now(clock), instructorAId);
+
+            mockMvc.perform(get("/api/v2/grupo/misGrupos")
+                    .header("Authorization", "Bearer " + buildJwt("Instructor", instructorAId)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath(filaA1, contains(hoy.toString())));
+        } finally {
+            claseGateway.eliminarClase(codigo);
+        }
     }
 
     // Confirma con datos reales que el PERF_ID guardado como instructor del grupo

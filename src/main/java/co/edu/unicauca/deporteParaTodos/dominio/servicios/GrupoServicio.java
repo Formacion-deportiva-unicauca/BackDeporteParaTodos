@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosEntrada.IGrupoServicio;
+import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IClaseGateway;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.ICursoGateway;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IGrupoGateway;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IHorarioGateway;
@@ -57,6 +58,9 @@ public class GrupoServicio implements IGrupoServicio {
 
     @Autowired
     private INovedadClaseGateway novedadGateway;
+
+    @Autowired
+    private IClaseGateway claseGateway;
 
     @Autowired
     private Clock clock;
@@ -240,7 +244,7 @@ public class GrupoServicio implements IGrupoServicio {
                     // Fase 3: el estado es el del GRUPO (fechas + cierre manual), no el del curso.
                     grupo.estadoInscripcion(hoy) == EstadoVentanaInscripcion.ABIERTAS
                             ? EstadoInscripciones.ABIERTO : EstadoInscripciones.CERRADO,
-                    inscritos, enEspera, horarios, novedadDeHoy(grupo, hoy)));
+                    inscritos, enEspera, horarios, novedadDeHoy(grupo, hoy), fechaAsistenciaDeHoy(grupo, hoy)));
         }
         return resultado;
     }
@@ -250,6 +254,12 @@ public class GrupoServicio implements IGrupoServicio {
         List<NovedadClase> novedades = novedadGateway.obtenerNovedadesPorGrupoFecha(
                 grupo.getCategoria(), grupo.getCurso(), grupo.getAnio(), grupo.getIterable(), hoy);
         return novedades == null || novedades.isEmpty() ? null : novedades.get(0);
+    }
+
+    /** hoy si la clase de hoy del grupo ya tiene la asistencia confirmada, o null. */
+    private LocalDate fechaAsistenciaDeHoy(Grupo grupo, LocalDate hoy) {
+        return claseGateway.existeAsistenciaConfirmadaEnFecha(
+                grupo.getCategoria(), grupo.getCurso(), grupo.getAnio(), grupo.getIterable(), hoy) ? hoy : null;
     }
 
     private String claveGrupo(String categoria, String curso, int anio, int iterable) {

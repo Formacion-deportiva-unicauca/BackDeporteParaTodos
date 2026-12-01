@@ -2,6 +2,7 @@ package co.edu.unicauca.deporteParaTodos.dominio.servicios;
 
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.NovedadClase;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.INovedadClaseGateway;
+import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IClaseGateway;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.ICursoGateway;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IGrupoGateway;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IHorarioGateway;
@@ -59,6 +60,9 @@ class GrupoServicioTest {
 
     @Mock
     private INovedadClaseGateway novedadGateway;
+
+    @Mock
+    private IClaseGateway claseGateway;
 
     @InjectMocks
     private GrupoServicio grupoServicio;
@@ -655,6 +659,27 @@ class GrupoServicioTest {
         assertEquals(9L, resultado.get(0).getNovedadHoy().getCodigo());
         assertEquals("CLIMA", resultado.get(0).getNovedadHoy().getMotivo());
         assertNull(resultado.get(1).getNovedadHoy());
+    }
+
+    // La tarjeta de "Cursos a mi cargo" necesita saber si la asistencia de hoy ya se registro.
+    @Test
+    void obtenerMisGrupos_conAsistenciaDeHoyConfirmada_laMarcaConLaFechaDeHoy_yElOtroGrupoNo() {
+        Grupo registrado = grupoModelo();
+        Grupo pendiente = grupoModelo();
+        pendiente.setCurso("Futbol");
+        Curso curso = new Curso();
+        curso.setEstadoCurso(EstadoCurso.ACTIVO);
+
+        when(grupoGateway.obtenerGruposInstructor("INS001")).thenReturn(List.of(registrado, pendiente));
+        when(inscripcionGateway.contarInscripcionesPorInstructor("INS001")).thenReturn(List.of());
+        when(cursoGateway.obtenerCurso(eq(CATEGORIA), anyString())).thenReturn(curso);
+        when(horarioGateway.listarHorariosPorGrupo(any(), any(), anyInt(), anyInt())).thenReturn(List.of());
+        lenient().when(claseGateway.existeAsistenciaConfirmadaEnFecha(CATEGORIA, CURSO, ANIO, ITERABLE, HOY_FIJO)).thenReturn(true);
+
+        List<InstructorGrupoResumen> resultado = grupoServicio.obtenerMisGrupos("INS001");
+
+        assertEquals(HOY_FIJO, resultado.get(0).getFechaAsistenciaHoy());
+        assertNull(resultado.get(1).getFechaAsistenciaHoy());
     }
 
     @Test
