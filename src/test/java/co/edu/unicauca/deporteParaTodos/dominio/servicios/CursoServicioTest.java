@@ -11,7 +11,9 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.Curso;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.EstadoCurso;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.EstadoInscripciones;
@@ -380,31 +382,87 @@ class CursoServicioTest {
         }
     }
 
-    @Test
-    void cursosParaAlumno_unCursoSinGrupoAbiertoPorFechaSeOculta() {
-        relojFijo();
-        alumnoDeTipo("Estudiante");
-        when(cursoGateway.obtenerCursosDeCategoria(CATEGORIA)).thenReturn(List.of(
-                curso("Cerrado", PublicoCurso.MIXTO),
-                curso("Programado", PublicoCurso.MIXTO),
-                curso("SinGrupos", PublicoCurso.MIXTO),
-                curso("Abierto", PublicoCurso.MIXTO)));
-        gruposDe("Cerrado", grupo(HOY.minusDays(30), HOY.minusDays(1)));
-        gruposDe("Programado", grupo(HOY.plusDays(2), HOY.plusDays(20)));
-        gruposDe("SinGrupos");
-        gruposDe("Abierto", grupoAbierto());
-
-        assertEquals(List.of("Abierto"), nombres(cursoServicio.cursosDeCategoriaParaAlumno(CATEGORIA, "alum1")));
+    // El catalogo del Alumno lista todos los cursos que le corresponden; el estado de inscripciones de cada uno va en el curso.
+    private Map<String, EstadoInscripciones> estadosPorCurso(List<Curso> cursos) {
+        return cursos.stream().collect(Collectors.toMap(Curso::getNombre, Curso::getEstadoInscripciones));
     }
 
     @Test
-    void cursosParaAlumno_conUnGrupoAbiertoYOtroCerrado_esVisible() {
+    void cursosParaAlumno_unCursoSinGrupos_esVisibleComoSIN_GRUPOS() {
+        relojFijo();
+        alumnoDeTipo("Estudiante");
+        when(cursoGateway.obtenerCursosDeCategoria(CATEGORIA)).thenReturn(List.of(curso("SinGrupos", PublicoCurso.MIXTO)));
+        gruposDe("SinGrupos");
+
+        List<Curso> resultado = cursoServicio.cursosDeCategoriaParaAlumno(CATEGORIA, "alum1");
+
+        assertEquals(List.of("SinGrupos"), nombres(resultado));
+        assertEquals(EstadoInscripciones.SIN_GRUPOS, resultado.get(0).getEstadoInscripciones());
+    }
+
+    @Test
+    void cursosParaAlumno_todosLosGruposCerrados_esVisibleComoCERRADO() {
+        relojFijo();
+        alumnoDeTipo("Estudiante");
+        Grupo cerradoAMano = grupoAbierto();
+        cerradoAMano.setInscripcionesCerradasManual(true);
+        when(cursoGateway.obtenerCursosDeCategoria(CATEGORIA)).thenReturn(List.of(
+                curso("VencidoPorFecha", PublicoCurso.MIXTO),
+                curso("CerradoAMano", PublicoCurso.MIXTO),
+                curso("Programado", PublicoCurso.MIXTO)));
+        gruposDe("VencidoPorFecha", grupo(HOY.minusDays(30), HOY.minusDays(1)));
+        gruposDe("CerradoAMano", cerradoAMano);
+        gruposDe("Programado", grupo(HOY.plusDays(2), HOY.plusDays(20)));
+
+        Map<String, EstadoInscripciones> estados = estadosPorCurso(cursoServicio.cursosDeCategoriaParaAlumno(CATEGORIA, "alum1"));
+
+        assertEquals(Map.of("VencidoPorFecha", EstadoInscripciones.CERRADO, "CerradoAMano", EstadoInscripciones.CERRADO,
+                "Programado", EstadoInscripciones.CERRADO), estados);
+    }
+
+    @Test
+    void cursosParaAlumno_conUnGrupoAbiertoYOtroCerrado_esVisibleComoABIERTO() {
         relojFijo();
         alumnoDeTipo("Docente");
         when(cursoGateway.obtenerCursosDeCategoria(CATEGORIA)).thenReturn(List.of(curso("Mixto", PublicoCurso.MIXTO)));
         gruposDe("Mixto", grupo(HOY.minusDays(30), HOY.minusDays(1)), grupoAbierto());
 
-        assertEquals(List.of("Mixto"), nombres(cursoServicio.cursosDeCategoriaParaAlumno(CATEGORIA, "alum1")));
+        List<Curso> resultado = cursoServicio.cursosDeCategoriaParaAlumno(CATEGORIA, "alum1");
+
+        assertEquals(List.of("Mixto"), nombres(resultado));
+        assertEquals(EstadoInscripciones.ABIERTO, resultado.get(0).getEstadoInscripciones());
+    }
+
+    @Test
+    void cursosParaAlumno_conCursosEnLosTresEstados_losDevuelveTodosConSuEstado() {
+        relojFijo();
+        alumnoDeTipo("Estudiante");
+        when(cursoGateway.obtenerCursosDeCategoria(CATEGORIA)).thenReturn(List.of(
+                curso("SinGrupos", PublicoCurso.MIXTO),
+                curso("Cerrado", PublicoCurso.MIXTO),
+                curso("Abierto", PublicoCurso.MIXTO)));
+        gruposDe("SinGrupos");
+        gruposDe("Cerrado", grupo(HOY.minusDays(30), HOY.minusDays(1)));
+        gruposDe("Abierto", grupoAbierto());
+
+        assertEquals(Map.of("SinGrupos", EstadoInscripciones.SIN_GRUPOS, "Cerrado", EstadoInscripciones.CERRADO,
+                "Abierto", EstadoInscripciones.ABIERTO),
+                estadosPorCurso(cursoServicio.cursosDeCategoriaParaAlumno(CATEGORIA, "alum1")));
+    }
+
+    @Test
+    void cursosParaAlumno_siguenOcultosLosInactivosYLosDeOtroPublico_aunqueNoTenganGrupos() {
+        relojFijo();
+        alumnoDeTipo("Estudiante");
+        Curso inactivo = curso("Inactivo", PublicoCurso.MIXTO);
+        inactivo.setEstadoCurso(EstadoCurso.INACTIVO);
+        when(cursoGateway.obtenerCursosDeCategoria(CATEGORIA)).thenReturn(List.of(
+                inactivo, curso("ParaFuncionarios", PublicoCurso.FUNCIONARIO), curso("Visible", PublicoCurso.MIXTO)));
+        gruposDe("Visible");
+
+        assertEquals(List.of("Visible"), nombres(cursoServicio.cursosDeCategoriaParaAlumno(CATEGORIA, "alum1")));
+        verify(grupoGateway, never()).obtenerGruposDeCurso(CATEGORIA, "Inactivo");
+        verify(grupoGateway, never()).obtenerGruposDeCurso(CATEGORIA, "ParaFuncionarios");
     }
 
     @Test

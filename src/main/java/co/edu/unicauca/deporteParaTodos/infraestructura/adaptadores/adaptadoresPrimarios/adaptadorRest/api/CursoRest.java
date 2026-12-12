@@ -50,7 +50,7 @@ public class CursoRest {
     @Autowired
     private ICursoServicio servicio;
 
-    // El Alumno solo ve los cursos que le corresponden (activos, para su tipo de vinculo y con algun grupo abierto);
+    // El Alumno solo ve los cursos que le corresponden (activos y para su tipo de vinculo, tengan o no grupos abiertos);
     // Coordinador, Instructor y Administrador ven todo.
     private static Jwt jwtDe(Principal principal) {
         return principal instanceof JwtAuthenticationToken token ? token.getToken() : null;

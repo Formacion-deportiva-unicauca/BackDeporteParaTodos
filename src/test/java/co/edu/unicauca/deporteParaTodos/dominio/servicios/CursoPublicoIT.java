@@ -1,7 +1,9 @@
 package co.edu.unicauca.deporteParaTodos.dominio.servicios;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -334,19 +336,28 @@ class CursoPublicoIT {
     // ── lo que ve cada rol ────────────────────────────────────────────────────
 
     @Test
-    void cursosPorCategoria_unEstudianteVeSoloLosSuyosConGrupoAbierto() throws Exception {
+    // El Alumno ve todos los cursos de su publico, tambien el que tiene el grupo cerrado (con estado CERRADO); lo que sigue
+    // oculto es lo dirigido a otro publico.
+    void cursosPorCategoria_unEstudianteVeLosSuyosIncluidoElCerrado_peroNoLosDeFuncionarios() throws Exception {
         mockMvc.perform(get("/api/v2/cursosbycategoria").param("prmCategoria", categoria)
                         .header("Authorization", "Bearer " + buildJwt("Alumno", estudiante)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].nombre", containsInAnyOrder("CursoPubIT-ParaEstudiantes", "CursoPubIT-ParaTodos")));
+                // hasItem/not y no una lista exacta: los demas tests de esta clase crean cursos (sin grupos) en la misma categoria
+                .andExpect(jsonPath("$[*].nombre", hasItems(
+                        "CursoPubIT-ParaEstudiantes", "CursoPubIT-ParaTodos", "CursoPubIT-Cerrado")))
+                .andExpect(jsonPath("$[*].nombre", not(hasItem("CursoPubIT-ParaFuncionarios"))))
+                .andExpect(jsonPath("$[?(@.nombre=='CursoPubIT-Cerrado')].estadoInscripciones", containsInAnyOrder("CERRADO")))
+                .andExpect(jsonPath("$[?(@.nombre=='CursoPubIT-ParaTodos')].estadoInscripciones", containsInAnyOrder("ABIERTO")));
     }
 
     @Test
-    void cursosPorCategoria_unDocenteVeFuncionariosYTodaLaComunidad() throws Exception {
+    void cursosPorCategoria_unDocenteVeFuncionariosTodaLaComunidadYElCerrado() throws Exception {
         mockMvc.perform(get("/api/v2/cursosbycategoria").param("prmCategoria", categoria)
                         .header("Authorization", "Bearer " + buildJwt("Alumno", docente)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].nombre", containsInAnyOrder("CursoPubIT-ParaFuncionarios", "CursoPubIT-ParaTodos")));
+                .andExpect(jsonPath("$[*].nombre", hasItems(
+                        "CursoPubIT-ParaFuncionarios", "CursoPubIT-ParaTodos", "CursoPubIT-Cerrado")))
+                .andExpect(jsonPath("$[*].nombre", not(hasItem("CursoPubIT-ParaEstudiantes"))));
     }
 
     @Test

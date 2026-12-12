@@ -63,8 +63,10 @@ public class CursoServicio implements ICursoServicio {
         return visiblesParaAlumno(cursoGateway.obtenerCursos(), alumnoId);
     }
 
-    // El alumno ve un curso si esta activo, va dirigido a su tipo de vinculo y algun grupo suyo tiene hoy las
-    // inscripciones abiertas por fecha (misma regla EstadoVentanaInscripcion que usa inscribir()).
+    // El alumno ve un curso si esta activo y va dirigido a su tipo de vinculo. Ya NO se oculta el curso que no tiene grupos
+    // o cuyos grupos estan todos cerrados: la comunidad debe poder verlo aunque no pueda inscribirse. Cada curso sale con su
+    // estadoInscripciones (ABIERTO / CERRADO / SIN_GRUPOS), calculado con la misma regla que usa inscribir(), para que el
+    // cliente decida si ofrece "Inscribirme". Inscribirse en un grupo cerrado sigue rechazandolo InscripcionServicio.
     private List<Curso> visiblesParaAlumno(List<Curso> cursos, String alumnoId) {
         String tipo = alumnoId == null ? null
                 : alumnoGateway.obtenerAlumno(alumnoId).map(Alumno::getTipoAlumno).orElse(null);
@@ -72,13 +74,8 @@ public class CursoServicio implements ICursoServicio {
         return cursos.stream()
                 .filter(curso -> EstadoCurso.ACTIVO.equals(curso.getEstadoCurso()))
                 .filter(curso -> Optional.ofNullable(curso.getPublico()).orElse(PublicoCurso.MIXTO).admite(tipo))
-                .filter(curso -> tieneGrupoConInscripcionesAbiertas(curso, hoy))
                 .map(curso -> conEstadoInscripciones(curso, hoy))
                 .toList();
-    }
-
-    private boolean tieneGrupoConInscripcionesAbiertas(Curso curso, LocalDate hoy) {
-        return estadoInscripcionesDe(curso, hoy) == EstadoInscripciones.ABIERTO;
     }
 
     // Fase 3: el estado de inscripciones del curso no se guarda ni se cambia a mano: se calcula con los grupos del curso
