@@ -26,7 +26,7 @@ public interface ICursoServicio {
     public List<Curso> todosLosCursosDeCategoria(String categoria);
     /***
      * Cursos de una categoria que un alumno puede ver: activos, dirigidos a su tipo de vinculo (o a toda la comunidad)
-     * y con al menos un grupo con inscripciones abiertas por fecha.
+     * (con o sin grupos, abiertos o cerrados: cada curso lleva su estadoInscripciones ABIERTO, CERRADO o SIN_GRUPOS).
      * @param categoria titulo de la categoria
      * @param alumnoId identificador del perfil del alumno (null = tipo desconocido: solo cursos para toda la comunidad)
      * @return cursos visibles para ese alumno
