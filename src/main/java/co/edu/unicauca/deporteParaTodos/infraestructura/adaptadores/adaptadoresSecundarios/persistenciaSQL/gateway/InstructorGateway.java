@@ -1,6 +1,9 @@
 package co.edu.unicauca.deporteParaTodos.infraestructura.adaptadores.adaptadoresSecundarios.persistenciaSQL.gateway;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 
@@ -53,7 +56,26 @@ public class InstructorGateway implements IInstructorGateway {
         // eliminarInstructor() para leer el estado de un instructor ya eliminado.
         repoInstructor.findByEliminado(0)
                 .forEach(entidad -> lista.add(mapearEntidadADominio(entidad)));
+        cargarLineas(lista);
         return lista;
+    }
+
+    private void cargarLineas(List<Instructor> instructores) {
+        if (instructores.isEmpty()) {
+            return;
+        }
+        Map<String, List<String>> porInstructor = new HashMap<>();
+        repoInstructor.buscarLineas(instructores.stream().map(Instructor::getInst_codigo).toList())
+                .forEach(fila -> porInstructor.computeIfAbsent((String) fila[0], id -> new ArrayList<>())
+                        .add((String) fila[1]));
+        instructores.forEach(i -> i.setLineas(porInstructor.getOrDefault(i.getInst_codigo(), new ArrayList<>())));
+    }
+
+    @Override
+    @Transactional
+    public void guardarLineas(String instructorId, List<String> lineas) {
+        repoInstructor.borrarLineas(instructorId);
+        lineas.forEach(linea -> repoInstructor.agregarLinea(instructorId, linea));
     }
 
     @Override
@@ -75,7 +97,9 @@ public class InstructorGateway implements IInstructorGateway {
     public Optional<Instructor> obtenerInstructor(String instructorId) {
         if (existeInstructor(instructorId)) {
             Optional<InstructorEntidad> entidadRecuperada = repoInstructor.findById(instructorId);
-            return entidadRecuperada.map(this::mapearEntidadADominio);
+            Optional<Instructor> instructor = entidadRecuperada.map(this::mapearEntidadADominio);
+            instructor.ifPresent(i -> cargarLineas(List.of(i)));
+            return instructor;
         }
         return Optional.empty();
     }

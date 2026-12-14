@@ -27,6 +27,10 @@ public class DeporteEntidad {
     @Column(name="dept_nombre")
     private String nombre;
 
+    // NOT NULL sin valor por defecto en tbl_deporte: sin este campo no se podia crear una linea.
+    @Column(name = "META_ELIMINADO", nullable = false)
+    private int eliminado;
+
     // Relación con CursoEntidad
     //@OneToMany(mappedBy = "deporte", cascade = CascadeType.ALL)
     //private List<CursoEntidad> cursos = new ArrayList<>();

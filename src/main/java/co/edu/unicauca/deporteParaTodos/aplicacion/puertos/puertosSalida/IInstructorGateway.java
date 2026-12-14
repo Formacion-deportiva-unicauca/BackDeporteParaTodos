@@ -23,4 +23,7 @@ public interface IInstructorGateway {
     public Instructor eliminarInstructor(String instructorId);
 
     public Instructor registrarInstructor(Perfil perfil, String tipoAlumno);
+
+    /** Reemplaza las lineas deportivas del instructor por las indicadas (nombres del catalogo). */
+    public void guardarLineas(String instructorId, List<String> lineas);
 }

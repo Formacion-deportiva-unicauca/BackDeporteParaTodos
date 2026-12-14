@@ -1,7 +1,9 @@
 package co.edu.unicauca.deporteParaTodos.infraestructura.adaptadores.adaptadoresSecundarios.persistenciaSQL.repositorios;
 
+import java.util.Collection;
 import java.util.List;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.data.repository.query.Param;
@@ -26,4 +28,17 @@ public interface IInstructorRepositorio extends CrudRepository<InstructorEntidad
           AND perf.meta_eliminado = :eliminado
         """, nativeQuery = true)
     List<Object[]> buscarInstructoresRaw(@Param("eliminado") Integer eliminado);
+
+    // Una sola consulta para todos los instructores pedidos: filas [perf_id, linea].
+    @Query(value = "SELECT PERF_ID, DEPT_NOMBRE FROM tbl_instructor_deporte WHERE PERF_ID IN (:ids) ORDER BY DEPT_NOMBRE",
+            nativeQuery = true)
+    List<Object[]> buscarLineas(@Param("ids") Collection<String> ids);
+
+    @Modifying
+    @Query(value = "DELETE FROM tbl_instructor_deporte WHERE PERF_ID = :id", nativeQuery = true)
+    void borrarLineas(@Param("id") String id);
+
+    @Modifying
+    @Query(value = "INSERT INTO tbl_instructor_deporte (PERF_ID, DEPT_NOMBRE) VALUES (:id, :linea)", nativeQuery = true)
+    void agregarLinea(@Param("id") String id, @Param("linea") String linea);
 }
