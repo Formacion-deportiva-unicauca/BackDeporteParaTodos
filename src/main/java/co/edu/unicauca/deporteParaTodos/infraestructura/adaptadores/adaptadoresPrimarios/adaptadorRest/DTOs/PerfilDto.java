@@ -1,5 +1,7 @@
 package co.edu.unicauca.deporteParaTodos.infraestructura.adaptadores.adaptadoresPrimarios.adaptadorRest.DTOs;
 
+import java.util.List;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
@@ -41,5 +43,8 @@ public class PerfilDto {
     private String programa;
 
     private String dependencia;
+
+    // Solo para el registro de instructores: lineas deportivas que puede dictar.
+    private List<String> lineas;
 
 }

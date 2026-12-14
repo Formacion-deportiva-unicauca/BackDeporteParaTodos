@@ -316,13 +316,13 @@ class ReporteMensualIT {
     @Test
     void opciones_primerMesConDatos_modalidadesNormalizadas_yFacultades() throws Exception {
         String json = mockMvc.perform(get("/api/v2/reportes/mensual/opciones").header("Authorization", "Bearer " + jwt("Coordinador")))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         com.fasterxml.jackson.databind.JsonNode o = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
         assertTrue(o.get("primerMes").asText().compareTo("2020-01") <= 0, "primer mes con datos: " + o.get("primerMes"));
         assertTrue(json.contains("\"" + modalidad + "\""));
         assertFalse(json.contains("Representativa") || json.contains("Itelim") || json.contains("itelim"));
         assertTrue(json.contains(facultad1));
-        assertTrue(json.contains("Futbol"));
+        assertTrue(json.contains("F\u00fatbol"));
         assertTrue(json.contains("\"Estudiante\"") && json.contains("\"MIXTO\""));
     }
 

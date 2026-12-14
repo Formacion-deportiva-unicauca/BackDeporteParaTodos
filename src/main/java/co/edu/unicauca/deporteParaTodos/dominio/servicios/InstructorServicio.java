@@ -1,9 +1,12 @@
 package co.edu.unicauca.deporteParaTodos.dominio.servicios;
 
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Locale;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosEntrada.IInstructorServicio;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IClaseGateway;
+import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IDeporteGateway;
+import co.edu.unicauca.deporteParaTodos.dominio.excepciones.DatosInvalidosExcepcion;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IGrupoGateway;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IInstructorGateway;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IPerfilGateway;
@@ -71,6 +76,9 @@ public class InstructorServicio implements IInstructorServicio {
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private IDeporteGateway deporteGateway;
+
     @Override
     public List<InstructorDto> obtenerInstructores() {
         List<Instructor> listInstructors = instructorsGateway.obtenerInstructores();
@@ -83,6 +91,26 @@ public class InstructorServicio implements IInstructorServicio {
             listaDtos.add(dto);
         });
         return listaDtos;
+    }
+
+    // Nombres tal como estan en el catalogo y sin repetidos. Se comparan contra la lista (no con findById, que
+    // devuelve la llave tal como se pidio) sin distinguir tildes ni mayusculas, igual que la BD.
+    private List<String> lineasDelCatalogo(List<String> pedidas) {
+        Map<String, String> catalogo = new HashMap<>();
+        deporteGateway.listaDeportes().forEach(d -> catalogo.put(sinTildes(d.getNombre()), d.getNombre()));
+        LinkedHashSet<String> lineas = new LinkedHashSet<>();
+        for (String pedida : pedidas) {
+            String linea = pedida == null ? null : catalogo.get(sinTildes(pedida));
+            if (linea == null) {
+                throw new DatosInvalidosExcepcion("La linea deportiva no existe: " + pedida);
+            }
+            lineas.add(linea);
+        }
+        return new ArrayList<>(lineas);
+    }
+
+    private static String sinTildes(String texto) {
+        return Normalizer.normalize(texto.trim(), Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
     }
 
     @Override
@@ -103,6 +131,7 @@ public class InstructorServicio implements IInstructorServicio {
     // sola consulta "no existe", "existe pero eliminado" y "existe pero no es
     // instructor" (los 3 casos resultan en 404, sin tocar tbl_perfil).
     @Override
+    @Transactional
     public Instructor actualizarInstructor(String instructorId, Instructor datosInstructor, String idCoordinador) {
         if (!instructorsGateway.existeInstructorActivo(instructorId)) {
             throw new NoExisteExcepcion("No existe el instructor con el identificador " + instructorId);
@@ -124,7 +153,13 @@ public class InstructorServicio implements IInstructorServicio {
         // solo el objeto que ESTE metodo devolveria si confiara en el. Por eso se
         // IGNORA el valor de retorno y la respuesta se reconstruye abajo desde `actual`
         // (mapeo manual y confiable de InstructorGateway.mapearEntidadADominio).
+        // Se validan antes de escribir nada; null = el cliente no envio lineas y se conservan.
+        List<String> lineas = datosInstructor.getLineas() == null ? null : lineasDelCatalogo(datosInstructor.getLineas());
+
         perfilGateway.actualizarPerfil(instructorId, datosPerfilActualizar);
+        if (lineas != null) {
+            instructorsGateway.guardarLineas(instructorId, lineas);
+        }
 
         // Rastro de auditoria: solo si el correo realmente cambia (sin distinguir
         // mayusculas, con trim) -- y solo identificadores en el mensaje, nunca
@@ -155,6 +190,7 @@ public class InstructorServicio implements IInstructorServicio {
         resultado.setInst_codigo(instructorId);
         resultado.setPerfil(perfilResultado);
         resultado.setEliminado(actual.getEliminado());
+        resultado.setLineas(lineas != null ? lineas : actual.getLineas());
         return resultado;
     }
 
@@ -183,6 +219,8 @@ public class InstructorServicio implements IInstructorServicio {
         // Convertir DTO a modelo de dominio
         Perfil perfil = PerfilMapper.fromDto(perfilDto);
 
+        List<String> lineas = perfilDto.getLineas() == null ? List.of() : lineasDelCatalogo(perfilDto.getLineas());
+
         // Llamar al gateway para registrar el instructor atomicamente
         // (crea perfil + alumno + instructor en una transacción)
         Instructor instructorRegistrado = instructorsGateway.registrarInstructor(perfil, perfilDto.getTipoAlumno());
@@ -190,6 +228,11 @@ public class InstructorServicio implements IInstructorServicio {
         if (instructorRegistrado == null) {
             throw new ErrorInternoException("Error al registrar el instructor");
         }
+
+        if (!lineas.isEmpty()) {
+            instructorsGateway.guardarLineas(instructorRegistrado.getInst_codigo(), lineas);
+        }
+        instructorRegistrado.setLineas(lineas);
 
         // Convertir a DTO para respuesta
         InstructorDto respuesta = InstructorDto.fabricarDeModelo(instructorRegistrado);

@@ -1,5 +1,8 @@
 package co.edu.unicauca.deporteParaTodos.infraestructura.adaptadores.adaptadoresPrimarios.adaptadorRest.DTOs;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.Instructor;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -20,6 +23,8 @@ public class InstructorDto {
 
     private String sexo;
 
+    private List<String> lineas = new ArrayList<>();
+
     public static InstructorDto fabricarDeModelo(Instructor modelo) {
         InstructorDto dto = new InstructorDto();
         if (modelo.getPerfil() != null) {
@@ -27,6 +32,9 @@ public class InstructorDto {
             dto.setNombre(modelo.getPerfil().getNombre());
             dto.setCorreo(modelo.getPerfil().getCorreo());
             dto.setSexo(modelo.getPerfil().getSexo());
+        }
+        if (modelo.getLineas() != null) {
+            dto.setLineas(modelo.getLineas());
         }
         return dto;
     }

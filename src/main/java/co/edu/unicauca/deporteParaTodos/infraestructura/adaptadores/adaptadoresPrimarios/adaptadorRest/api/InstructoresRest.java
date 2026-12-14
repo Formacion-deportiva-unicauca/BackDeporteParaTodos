@@ -124,6 +124,7 @@ public class InstructoresRest {
         perfil.setCorreo(request.getCorreo().trim());
         Instructor datosActualizar = new Instructor();
         datosActualizar.setPerfil(perfil);
+        datosActualizar.setLineas(request.getLineas());
 
         Instructor actualizado = servicioInstructor.actualizarInstructor(id, datosActualizar, idCoordinador);
         return new ResponseEntity<>(InstructorDto.fabricarDeModelo(actualizado), HttpStatus.OK);
