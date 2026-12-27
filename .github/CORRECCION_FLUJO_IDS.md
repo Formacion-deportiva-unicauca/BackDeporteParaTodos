@@ -65,7 +65,7 @@ public Instructor registrarInstructor(Perfil perfil, String tipoAlumno) {
 ### TBL_PERFIL
 
 ```sql
-PERF_ID:     1061813673
+PERF_ID:     9000000009
 PERF_NOMBRE: Juan Sebastian Pisso
 ...
 ```
@@ -73,7 +73,7 @@ PERF_NOMBRE: Juan Sebastian Pisso
 ### TBL_ALUMNO
 
 ```sql
-PERF_ID:     1061813673    ← Referencia por ID (FK)
+PERF_ID:     9000000009    ← Referencia por ID (FK)
 ALM_TIPO:    Docente
 ...
 ```
@@ -81,7 +81,7 @@ ALM_TIPO:    Docente
 ### TBL_INSTRUCTOR
 
 ```sql
-PERF_ID:     1061813673    ← Referencia por ID (FK)
+PERF_ID:     9000000009    ← Referencia por ID (FK)
 ...
 ```
 
@@ -124,9 +124,9 @@ POST http://localhost:8082/api/v2/RegistroPerfilInstructor
 Content-Type: application/json
 
 {
-  "id": "1061813673",
+  "id": "9000000009",
   "nombre": "Juan Sebastian Pisso",
-  "correo": "jpisso@unicauca.edu.co",
+  "correo": "instructor1@example.com",
   "sexo": "M",
   "tipoId": "CC",
   "tipoAlumno": "Docente"
@@ -137,9 +137,9 @@ Content-Type: application/json
 
 ```json
 {
-  "id": "1061813673",
+  "id": "9000000009",
   "nombre": "Juan Sebastian Pisso",
-  "correo": "jpisso@unicauca.edu.co",
+  "correo": "instructor1@example.com",
   "sexo": "M",
   "status": 201
 }
