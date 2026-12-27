@@ -11,9 +11,9 @@ POST /api/v2/RegistroPerfilInstructor
 ```typescript
 // TypeScript/Angular
 const bodyInstructor = {
-  id: "1061813673", // Requerido: @NotBlank
+  id: "9000000009", // Requerido: @NotBlank
   nombre: "Juan Sebastian Pisso", // Requerido: @NotBlank
-  correo: "jpisso@unicauca.edu.co", // Requerido: @NotBlank, @Email
+  correo: "instructor1@example.com", // Requerido: @NotBlank, @Email
   sexo: "M", // Requerido: @NotBlank
   tipoId: "CC", // Requerido: @NotBlank
   tipoAlumno: "Docente", // Requerido: @NotBlank (Estudiante|Docente|Administrativo)
@@ -42,9 +42,9 @@ this.http
 
 | Campo        | Tipo   | Validación        | Ejemplo                                   |
 | ------------ | ------ | ----------------- | ----------------------------------------- |
-| `id`         | String | @NotBlank, único  | "1061813673"                              |
+| `id`         | String | @NotBlank, único  | "9000000009"                              |
 | `nombre`     | String | @NotBlank         | "Juan Sebastian Pisso"                    |
-| `correo`     | String | @NotBlank, @Email | "jpisso@unicauca.edu.co"                  |
+| `correo`     | String | @NotBlank, @Email | "instructor1@example.com"                  |
 | `sexo`       | String | @NotBlank         | "M" o "F"                                 |
 | `tipoId`     | String | @NotBlank         | "CC", "TI", "CE", etc.                    |
 | `tipoAlumno` | String | @NotBlank         | "Estudiante", "Docente", "Administrativo" |
@@ -53,9 +53,9 @@ this.http
 
 ```json
 {
-  "id": "1061813673",
+  "id": "9000000009",
   "nombre": "Juan Sebastian Pisso",
-  "correo": "jpisso@unicauca.edu.co",
+  "correo": "instructor1@example.com",
   "sexo": "M"
 }
 ```
@@ -67,7 +67,7 @@ this.http
 ```json
 {
   "codigo": "YA_EXISTE",
-  "mensaje": "El instructor con la identificación 1061813673 ya se encuentra registrado"
+  "mensaje": "El instructor con la identificación 9000000009 ya se encuentra registrado"
 }
 ```
 
@@ -213,9 +213,9 @@ Content-Type: application/json
 
 Body (JSON):
 {
-  "id": "1061813673",
+  "id": "9000000009",
   "nombre": "Juan Sebastian Pisso",
-  "correo": "jpisso@unicauca.edu.co",
+  "correo": "instructor1@example.com",
   "sexo": "M",
   "tipoId": "CC",
   "tipoAlumno": "Docente"

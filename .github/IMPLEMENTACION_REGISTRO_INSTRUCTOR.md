@@ -125,9 +125,9 @@ public ResponseEntity<InstructorDto> registrarInstructor(
 │ Frontend: Modal "Agregar Instructor"                            │
 │                                                                  │
 │ Usuario admin completa:                                          │
-│  - ID: "1061813673"                                              │
+│  - ID: "9000000009"                                              │
 │  - Nombre: "Juan Sebastian Pisso"                                │
-│  - Correo: "jpisso@unicauca.edu.co"                              │
+│  - Correo: "instructor1@example.com"                              │
 │  - Sexo: "M"                                                     │
 │  - TipoId: "CC"                                                  │
 │  - TipoAlumno: "Docente"  (categoría en programa)               │
@@ -142,7 +142,7 @@ public ResponseEntity<InstructorDto> registrarInstructor(
          │ Content-Type: application/json │
          │                           │
          │ {                         │
-         │   "id": "1061813673",     │
+         │   "id": "9000000009",     │
          │   "nombre": "...",        │
          │   "correo": "...",        │
          │   "sexo": "M",            │
@@ -169,9 +169,9 @@ public ResponseEntity<InstructorDto> registrarInstructor(
     ┌────────────────────────────────────┐
     │ Response: 201 CREATED              │
     │ {                                  │
-    │   "id": "1061813673",              │
+    │   "id": "9000000009",              │
     │   "nombre": "Juan S. Pisso",       │
-    │   "correo": "jpisso@unicauca...",  │
+    │   "correo": "instructor1@example...",  │
     │   "sexo": "M"                      │
     │ }                                  │
     └────────────────┬───────────────────┘
@@ -194,7 +194,7 @@ public ResponseEntity<InstructorDto> registrarInstructor(
 INSERT INTO TBL_PERFIL (
     PERF_ID, PERF_NOMBRE, PERF_CORREO, PERF_SEXO, PERF_TIPOID, META_ELIMINADO
 ) VALUES (
-    '1061813673', 'Juan Sebastian Pisso', 'jpisso@unicauca.edu.co',
+    '9000000009', 'Juan Sebastian Pisso', 'instructor1@example.com',
     'M', 'CC', 0
 );
 
@@ -202,14 +202,14 @@ INSERT INTO TBL_PERFIL (
 INSERT INTO TBL_ALUMNO (
     PERF_ID, ALM_TIPO, META_ELIMINADO
 ) VALUES (
-    '1061813673', 'Docente', 0
+    '9000000009', 'Docente', 0
 );
 
 -- TBL_INSTRUCTOR (autorización para enseñar)
 INSERT INTO TBL_INSTRUCTOR (
     PERF_ID, META_ELIMINADO
 ) VALUES (
-    '1061813673', 0
+    '9000000009', 0
 );
 ```
 
@@ -217,9 +217,9 @@ INSERT INTO TBL_INSTRUCTOR (
 
 | Tabla          | PERF_ID    | ALM_TIPO | Propósito                       |
 | -------------- | ---------- | -------- | ------------------------------- |
-| TBL_PERFIL     | 1061813673 | -        | Datos base del usuario          |
-| TBL_ALUMNO     | 1061813673 | Docente  | Participa en programa deportivo |
-| TBL_INSTRUCTOR | 1061813673 | -        | Está autorizado para enseñar    |
+| TBL_PERFIL     | 9000000009 | -        | Datos base del usuario          |
+| TBL_ALUMNO     | 9000000009 | Docente  | Participa en programa deportivo |
+| TBL_INSTRUCTOR | 9000000009 | -        | Está autorizado para enseñar    |
 
 **Nota:** Un instructor también es "alumno" del sistema deportivo (participa con categoría "Docente").
 

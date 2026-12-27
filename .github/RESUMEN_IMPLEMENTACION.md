@@ -90,9 +90,9 @@ Frontend
 // 1. Frontend envía
 POST /api/v2/RegistroPerfilInstructor
 {
-  "id": "1061813673",
+  "id": "9000000009",
   "nombre": "Juan Sebastian Pisso",
-  "correo": "jpisso@unicauca.edu.co",
+  "correo": "instructor1@example.com",
   "sexo": "M",
   "tipoId": "CC",
   "tipoAlumno": "Docente"
@@ -123,9 +123,9 @@ POST /api/v2/RegistroPerfilInstructor
 ### Tabla: TBL_PERFIL
 
 ```sql
-PERF_ID:         1061813673
+PERF_ID:         9000000009
 PERF_NOMBRE:     Juan Sebastian Pisso
-PERF_CORREO:     jpisso@unicauca.edu.co
+PERF_CORREO:     instructor1@example.com
 PERF_SEXO:       M
 PERF_TIPOID:     CC
 META_ELIMINADO:  0
@@ -134,7 +134,7 @@ META_ELIMINADO:  0
 ### Tabla: TBL_ALUMNO
 
 ```sql
-PERF_ID:         1061813673 (FK → TBL_PERFIL)
+PERF_ID:         9000000009 (FK → TBL_PERFIL)
 ALM_TIPO:        Docente     ← Categoría en el programa
 ALM_CODIGO:      NULL
 ALM_ESTADO:      NULL
@@ -144,7 +144,7 @@ META_ELIMINADO:  0
 ### Tabla: TBL_INSTRUCTOR
 
 ```sql
-PERF_ID:         1061813673 (FK → TBL_PERFIL)
+PERF_ID:         9000000009 (FK → TBL_PERFIL)
 META_ELIMINADO:  0
 ```
 
@@ -195,9 +195,9 @@ Content-Type: application/json
 
 ```json
 {
-  "id": "1061813673",
+  "id": "9000000009",
   "nombre": "Juan Sebastian Pisso",
-  "correo": "jpisso@unicauca.edu.co",
+  "correo": "instructor1@example.com",
   "sexo": "M",
   "tipoId": "CC",
   "tipoAlumno": "Docente"
@@ -208,9 +208,9 @@ Content-Type: application/json
 
 ```json
 {
-  "id": "1061813673",
+  "id": "9000000009",
   "nombre": "Juan Sebastian Pisso",
-  "correo": "jpisso@unicauca.edu.co",
+  "correo": "instructor1@example.com",
   "sexo": "M"
 }
 ```
@@ -252,9 +252,9 @@ POST http://localhost:8082/api/v2/RegistroPerfilInstructor
 Content-Type: application/json
 
 {
-  "id": "1061813673",
+  "id": "9000000009",
   "nombre": "Juan Sebastian Pisso",
-  "correo": "jpisso@unicauca.edu.co",
+  "correo": "instructor1@example.com",
   "sexo": "M",
   "tipoId": "CC",
   "tipoAlumno": "Docente"
