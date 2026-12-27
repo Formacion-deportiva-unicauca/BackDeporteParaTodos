@@ -1,30 +1,30 @@
--- Datos de prueba, solo entorno local. Tomados tal cual de src/main/resources/DDL-MYSQL.sql
--- (lineas 538-742,747), que no estan en db/flyway/V2__datos_catalogo.sql ni en db/ci.
+-- Datos de prueba, solo entorno local. 100% ficticios (nombres, correos e
+-- identificadores inventados: ninguno corresponde a una persona real).
 -- INSERT IGNORE: re-ejecutar este script no falla ni duplica filas.
 INSERT IGNORE INTO tbl_perfil (META_ELIMINADO, PERF_ID, PERF_NOMBRE, PERF_CORREO, PERF_IMAGEN, PERF_TIPOID, PERF_SEXO) VALUES
-    (0, '3',          'SMERT EMJ',                       'edynsonjm@gmail.com',          NULL, 'CC', 'M'),
-    (0, '1',          'EDYNSON MUNOZ JIMENEZ',           'edinsonmjim@unicauca.edu.co',  NULL, 'CC', 'M'),
-    (0, '2',          'edynson munoz jimenez',           'edynsonmj@gmail.com',          NULL, 'CC', 'M'),
-    (0, '1141315391', 'MIGUEL ANGEL DORADO QUINAYAS',    'migueladorado@unicauca.edu.co', NULL, 'CC', 'M'),
-    (0, '1002958703', 'Yonathan Fernandez Guengue',      'tochavi@unicauca.edu.co',      NULL, 'CC', 'M'),
-    (0, '1061786866', 'Luis Alexis Mendez Rojas',        'lamendez@unicauca.edu.co',     NULL, 'CC', 'M'),
-    (0, '1061700114', 'Mitchelt Hernan Chilito Villota', 'mhchilito@unicauca.edu.co',    NULL, 'CC', 'M'),
-    (0, '1061721857', 'JOHAN RICARDO MENDEZ CASTRO',     'johanmendez@unicauca.edu.co',  NULL, 'TI', 'M'),
-    (0, '1061813673', 'Juan Sebastian Pisso',            'jpisso@unicauca.edu.co',       NULL, 'CC', 'M');
+    (0, '9000000001', 'Estudiante Ficticio 1',  'estudiante1@example.com',  NULL, 'CC', 'M'),
+    (0, '9000000002', 'Administrativo Ficticio', 'administrativo1@example.com', NULL, 'CC', 'M'),
+    (0, '9000000003', 'Docente Ficticio',        'docente1@example.com',     NULL, 'CC', 'M'),
+    (0, '9000000004', 'Estudiante Ficticio 2',  'estudiante2@example.com',  NULL, 'CC', 'M'),
+    (0, '9000000005', 'Estudiante Ficticio 3',  'estudiante3@example.com',  NULL, 'CC', 'M'),
+    (0, '9000000006', 'Estudiante Ficticio 4',  'estudiante4@example.com',  NULL, 'CC', 'M'),
+    (0, '9000000007', 'Estudiante Ficticio 5',  'estudiante5@example.com',  NULL, 'CC', 'M'),
+    (0, '9000000008', 'Estudiante Ficticio 6',  'estudiante6@example.com',  NULL, 'TI', 'M'),
+    (0, '9000000009', 'Instructor Ficticio 1',  'instructor1@example.com',  NULL, 'CC', 'M');
 
 INSERT IGNORE INTO tbl_alumno (META_ELIMINADO, PERF_ID, ALM_CODIGO, ALM_TIPO, ALM_ESTADO) VALUES
-    (0, '3',          NULL, 'Estudiante',     NULL),
-    (0, '1',          NULL, 'Administrativo', NULL),
-    (0, '2',          NULL, 'Docente',        NULL),
-    (0, '1141315391', NULL, 'Estudiante',     NULL),
-    (0, '1002958703', NULL, 'Estudiante',     NULL),
-    (0, '1061786866', NULL, 'Estudiante',     NULL),
-    (0, '1061700114', NULL, 'Estudiante',     NULL),
-    (0, '1061721857', NULL, 'Estudiante',     NULL);
+    (0, '9000000001', NULL, 'Estudiante',     NULL),
+    (0, '9000000002', NULL, 'Administrativo', NULL),
+    (0, '9000000003', NULL, 'Docente',        NULL),
+    (0, '9000000004', NULL, 'Estudiante',     NULL),
+    (0, '9000000005', NULL, 'Estudiante',     NULL),
+    (0, '9000000006', NULL, 'Estudiante',     NULL),
+    (0, '9000000007', NULL, 'Estudiante',     NULL),
+    (0, '9000000008', NULL, 'Estudiante',     NULL);
 
-INSERT IGNORE INTO tbl_instructor (META_ELIMINADO, PERF_ID) VALUES (0, '2'), (0, '1061813673');
+INSERT IGNORE INTO tbl_instructor (META_ELIMINADO, PERF_ID) VALUES (0, '9000000003'), (0, '9000000009');
 
-INSERT IGNORE INTO tbl_coordinador (META_ELIMINADO, PERF_ID) VALUES (0, '1');
+INSERT IGNORE INTO tbl_coordinador (META_ELIMINADO, PERF_ID) VALUES (0, '9000000002');
 
 INSERT IGNORE INTO tbl_curso (META_ELIMINADO, CUR_NOMBRE, DEPT_NOMBRE, CAT_TITULO, CUR_DESCRIPCION, CUR_IMAGEN) VALUES
     (0, 'futbol 1',             'Futbol',     'seleccionado ', 'Este curso es un programa competitivo que busca desarrollar las habilidades tecnicas, tacticas y fisicas de los jugadores para enfrentar a otras facultades e instituciones a nivel local y nacional.', NULL),

@@ -1,0 +1,34 @@
+-- Plantilla para tus propios datos de desarrollo LOCAL. Sin datos reales.
+--
+-- Como usarla:
+--   1) Copia este archivo a db/local/afterMigrate__datos_dev.sql (ese nombre
+--      exacto ya esta en .gitignore: nunca se sube a git).
+--   2) Reemplaza CORREO_AQUI por tu correo real de Google con el que vas a
+--      iniciar sesion en local (el mismo que usarias en el boton "Entrar con
+--      Google" del frontend). El login solo funciona si el correo con el que
+--      te autenticas en Google ya existe en tbl_perfil -- ver
+--      TokenInterchangeRest.intercambiarToken / PerfilGateway.obtenerUsuario.
+--   3) Elige el PERF_ID que quieras (cualquier texto corto sirve, p.ej. tu
+--      numero de cedula de prueba) y descomenta el rol que quieras probar:
+--      Alumno, Instructor o Coordinador (puedes combinarlos, igual que hace
+--      el entorno real con varias filas de especializacion sobre el mismo
+--      PERF_ID).
+--   4) Vuelve a correr `docker compose up -d` (o el migrate que uses): Flyway
+--      aplica este archivo igual que los demas de db/local.
+--
+-- INSERT IGNORE: volver a correr este archivo no falla ni duplica filas.
+
+-- INSERT IGNORE INTO tbl_perfil (META_ELIMINADO, PERF_ID, PERF_NOMBRE, PERF_CORREO, PERF_IMAGEN, PERF_TIPOID, PERF_SEXO)
+-- VALUES (0, 'TU_PERF_ID_AQUI', 'Tu Nombre', 'CORREO_AQUI', NULL, 'CC', 'M');
+
+-- Alumno (Estudiante/Docente/Administrativo/Contratista):
+-- INSERT IGNORE INTO tbl_alumno (META_ELIMINADO, PERF_ID, ALM_CODIGO, ALM_TIPO, ALM_ESTADO)
+-- VALUES (0, 'TU_PERF_ID_AQUI', NULL, 'Estudiante', NULL);
+
+-- Instructor:
+-- INSERT IGNORE INTO tbl_instructor (META_ELIMINADO, PERF_ID)
+-- VALUES (0, 'TU_PERF_ID_AQUI');
+
+-- Coordinador:
+-- INSERT IGNORE INTO tbl_coordinador (META_ELIMINADO, PERF_ID)
+-- VALUES (0, 'TU_PERF_ID_AQUI');
