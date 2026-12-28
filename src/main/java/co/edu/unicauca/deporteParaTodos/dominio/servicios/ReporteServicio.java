@@ -53,28 +53,13 @@ public class ReporteServicio implements IReporteServicio {
     @Override
     public ReporteMensual mensual(int anio, int mes, String disciplina, String modalidad, String publico,
             List<String> vinculos, String genero, String facultad, boolean agruparFuncionarios) {
-        if (anio < ANIO_MINIMO || anio > ANIO_MAXIMO) {
-            throw new DatosInvalidosExcepcion("El anio debe estar entre " + ANIO_MINIMO + " y " + ANIO_MAXIMO);
-        }
-        if (mes < 1 || mes > 12) {
-            throw new DatosInvalidosExcepcion("El mes debe estar entre 1 y 12");
-        }
-        String disciplinaFiltro = vacioANulo(disciplina);
-        String modalidadFiltro = vacioANulo(modalidad) == null ? null : modalidad.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
-        String publicoFiltro = vacioANulo(publico) == null ? null : publico.trim().toUpperCase(Locale.ROOT);
-        if (publicoFiltro != null && !PUBLICOS.contains(publicoFiltro)) {
-            throw new DatosInvalidosExcepcion("El publico del curso debe ser ESTUDIANTE, FUNCIONARIO o MIXTO");
-        }
-        String generoFiltro = vacioANulo(genero) == null ? null : genero.trim().toUpperCase(Locale.ROOT);
-        if (generoFiltro != null && !generoFiltro.equals("M") && !generoFiltro.equals("F")) {
-            throw new DatosInvalidosExcepcion("El genero debe ser M o F");
-        }
-        String facultadFiltro = vacioANulo(facultad);
-        List<String> vinculosFiltro = expandirVinculos(vinculos);
-
-        YearMonth ym = YearMonth.of(anio, mes);
-        ConsultaReporte consulta = new ConsultaReporte(ym.atDay(1), ym.plusMonths(1).atDay(1), LocalDate.now(clock),
-                disciplinaFiltro, modalidadFiltro, publicoFiltro, vinculosFiltro, generoFiltro, facultadFiltro);
+        ConsultaReporte consulta = prepararConsulta(anio, mes, disciplina, modalidad, publico, vinculos, genero, facultad, clock);
+        String disciplinaFiltro = consulta.disciplina();
+        String modalidadFiltro = consulta.modalidad();
+        String publicoFiltro = consulta.publico();
+        String generoFiltro = consulta.genero();
+        String facultadFiltro = consulta.facultad();
+        List<String> vinculosFiltro = consulta.vinculos();
 
         List<FilaCrudaReporte> inscritos = gateway.inscritos(consulta);
         List<FilaCrudaReporte> atenciones = gateway.atenciones(consulta);
@@ -85,9 +70,35 @@ public class ReporteServicio implements IReporteServicio {
         long sinInscripcion = atenciones.stream().mapToLong(FilaCrudaReporte::sinInscripcion).sum();
         Calidad calidad = new Calidad(gateway.clasesSinConfirmar(consulta), sinInscripcion);
 
-        Filtros filtros = new Filtros(disciplinaFiltro, modalidadFiltro == null ? null : normalizarModalidad(modalidad), publicoFiltro,
+        Filtros filtros = new Filtros(disciplinaFiltro, modalidadFiltro == null ? null : normalizarModalidad(modalidadFiltro), publicoFiltro,
                 vinculosFiltro, generoFiltro, facultadFiltro, agruparFuncionarios);
         return new ReporteMensual(anio, mes, filtros, filas, totales, porVinculo, calidad);
+    }
+
+    /**
+     * Valida y normaliza los parametros del reporte (anio, mes y filtros) y arma la consulta. Lo comparten el reporte mensual y el
+     * resumen por deporte e instructor, para que ambos apliquen exactamente las mismas reglas.
+     */
+    static ConsultaReporte prepararConsulta(int anio, int mes, String disciplina, String modalidad, String publico,
+            List<String> vinculos, String genero, String facultad, Clock reloj) {
+        if (anio < ANIO_MINIMO || anio > ANIO_MAXIMO) {
+            throw new DatosInvalidosExcepcion("El anio debe estar entre " + ANIO_MINIMO + " y " + ANIO_MAXIMO);
+        }
+        if (mes < 1 || mes > 12) {
+            throw new DatosInvalidosExcepcion("El mes debe estar entre 1 y 12");
+        }
+        String modalidadFiltro = vacioANulo(modalidad) == null ? null : modalidad.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        String publicoFiltro = vacioANulo(publico) == null ? null : publico.trim().toUpperCase(Locale.ROOT);
+        if (publicoFiltro != null && !PUBLICOS.contains(publicoFiltro)) {
+            throw new DatosInvalidosExcepcion("El publico del curso debe ser ESTUDIANTE, FUNCIONARIO o MIXTO");
+        }
+        String generoFiltro = vacioANulo(genero) == null ? null : genero.trim().toUpperCase(Locale.ROOT);
+        if (generoFiltro != null && !generoFiltro.equals("M") && !generoFiltro.equals("F")) {
+            throw new DatosInvalidosExcepcion("El genero debe ser M o F");
+        }
+        YearMonth ym = YearMonth.of(anio, mes);
+        return new ConsultaReporte(ym.atDay(1), ym.plusMonths(1).atDay(1), LocalDate.now(reloj), vacioANulo(disciplina),
+                modalidadFiltro, publicoFiltro, expandirVinculos(vinculos), generoFiltro, vacioANulo(facultad));
     }
 
     @Override
