@@ -56,7 +56,7 @@ class ResumenReporteServicioTest {
     }
 
     private ResumenDeporteInstructor resumen() {
-        return servicio.resumenDeporteInstructor(2026, 10, null, null, null, null, null);
+        return servicio.resumenDeporteInstructor(2026, 10, null, null, null, null, null, null, null, null);
     }
 
     @Test
@@ -225,7 +225,7 @@ class ResumenReporteServicioTest {
 
     @Test
     void normalizaLosFiltrosComoElReporteMensual_yNoFiltraPorVinculo() {
-        servicio.resumenDeporteInstructor(2026, 10, " Voleibol ", "  SEMILLERO ", "mixto", "f", "Ingenieria");
+        servicio.resumenDeporteInstructor(2026, 10, " Voleibol ", "  SEMILLERO ", "mixto", "f", "Ingenieria", null, null, null);
 
         ArgumentCaptor<ConsultaReporte> c = ArgumentCaptor.forClass(ConsultaReporte.class);
         verify(gateway).inscritos(c.capture());
@@ -242,9 +242,22 @@ class ResumenReporteServicioTest {
 
     @Test
     void parametrosInvalidos_seRechazanIgualQueEnElReporteMensual() {
-        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.resumenDeporteInstructor(2026, 13, null, null, null, null, null));
-        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.resumenDeporteInstructor(1999, 1, null, null, null, null, null));
-        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.resumenDeporteInstructor(2026, 1, null, null, "TODOS", null, null));
-        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.resumenDeporteInstructor(2026, 1, null, null, null, "X", null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.resumenDeporteInstructor(2026, 13, null, null, null, null, null, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.resumenDeporteInstructor(1999, 1, null, null, null, null, null, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.resumenDeporteInstructor(2026, 1, null, null, "TODOS", null, null, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.resumenDeporteInstructor(2026, 1, null, null, null, "X", null, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class,
+                () -> servicio.resumenDeporteInstructor(2026, 1, null, null, null, null, null, "Recreativo", null, null));
+    }
+
+    @Test
+    void categoriaCursoYPrograma_llegaAlGateway() {
+        servicio.resumenDeporteInstructor(2026, 10, null, null, null, null, null, "Recreativo", "Natacion", "Ingenieria de Sistemas");
+
+        ArgumentCaptor<ConsultaReporte> c = ArgumentCaptor.forClass(ConsultaReporte.class);
+        verify(gateway).inscritos(c.capture());
+        assertEquals("Recreativo", c.getValue().categoriaCurso());
+        assertEquals("Natacion", c.getValue().curso());
+        assertEquals("Ingenieria de Sistemas", c.getValue().programa());
     }
 }

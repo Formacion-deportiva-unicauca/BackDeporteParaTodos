@@ -19,13 +19,19 @@ import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosEntrada.IRepor
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IReporteGateway;
 import co.edu.unicauca.deporteParaTodos.dominio.excepciones.DatosInvalidosExcepcion;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaReporte;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.CursoConActividad;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.OpcionesReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.Calidad;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.ConteoGenero;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.ConteoTotalGeneral;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.DetalleDeporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.Fila;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.FilaCurso;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.Filtros;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.PorVinculo;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.SubtotalDeporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.Totales;
 
 /**
@@ -52,8 +58,10 @@ public class ReporteServicio implements IReporteServicio {
 
     @Override
     public ReporteMensual mensual(int anio, int mes, String disciplina, String modalidad, String publico,
-            List<String> vinculos, String genero, String facultad, boolean agruparFuncionarios) {
-        ConsultaReporte consulta = prepararConsulta(anio, mes, disciplina, modalidad, publico, vinculos, genero, facultad, clock);
+            List<String> vinculos, String genero, String facultad, boolean agruparFuncionarios, String categoriaCurso,
+            String curso, String programa) {
+        ConsultaReporte consulta = prepararConsulta(anio, mes, disciplina, modalidad, publico, vinculos, genero, facultad,
+                categoriaCurso, curso, programa, clock);
         String disciplinaFiltro = consulta.disciplina();
         String modalidadFiltro = consulta.modalidad();
         String publicoFiltro = consulta.publico();
@@ -70,17 +78,23 @@ public class ReporteServicio implements IReporteServicio {
         long sinInscripcion = atenciones.stream().mapToLong(FilaCrudaReporte::sinInscripcion).sum();
         Calidad calidad = new Calidad(gateway.clasesSinConfirmar(consulta), sinInscripcion);
 
+        List<DetalleDeporte> detallePorDeporte = armarDetallePorDeporte(inscritos, atenciones,
+                gateway.personasDistintasInscritasPorDeporte(consulta), gateway.personasDistintasAtendidasPorDeporte(consulta));
+        ConteoTotalGeneral totalGeneral = armarTotalGeneral(detallePorDeporte, totales);
+
         Filtros filtros = new Filtros(disciplinaFiltro, modalidadFiltro == null ? null : normalizarModalidad(modalidadFiltro), publicoFiltro,
-                vinculosFiltro, generoFiltro, facultadFiltro, agruparFuncionarios);
-        return new ReporteMensual(anio, mes, filtros, filas, totales, porVinculo, calidad);
+                vinculosFiltro, generoFiltro, facultadFiltro, agruparFuncionarios, consulta.categoriaCurso(), consulta.curso(), consulta.programa());
+        return new ReporteMensual(anio, mes, filtros, filas, totales, porVinculo, calidad, detallePorDeporte, totalGeneral);
     }
 
     /**
      * Valida y normaliza los parametros del reporte (anio, mes y filtros) y arma la consulta. Lo comparten el reporte mensual y el
      * resumen por deporte e instructor, para que ambos apliquen exactamente las mismas reglas.
+     *
+     * categoriaCurso y curso identifican un curso puntual: siempre se deben enviar juntos (su nombre se repite entre categorias).
      */
     static ConsultaReporte prepararConsulta(int anio, int mes, String disciplina, String modalidad, String publico,
-            List<String> vinculos, String genero, String facultad, Clock reloj) {
+            List<String> vinculos, String genero, String facultad, String categoriaCurso, String curso, String programa, Clock reloj) {
         if (anio < ANIO_MINIMO || anio > ANIO_MAXIMO) {
             throw new DatosInvalidosExcepcion("El anio debe estar entre " + ANIO_MINIMO + " y " + ANIO_MAXIMO);
         }
@@ -96,21 +110,35 @@ public class ReporteServicio implements IReporteServicio {
         if (generoFiltro != null && !generoFiltro.equals("M") && !generoFiltro.equals("F")) {
             throw new DatosInvalidosExcepcion("El genero debe ser M o F");
         }
+        String categoriaCursoFiltro = vacioANulo(categoriaCurso);
+        String cursoFiltro = vacioANulo(curso);
+        if ((categoriaCursoFiltro == null) != (cursoFiltro == null)) {
+            throw new DatosInvalidosExcepcion("categoria y curso deben enviarse juntos, nunca uno solo");
+        }
         YearMonth ym = YearMonth.of(anio, mes);
         return new ConsultaReporte(ym.atDay(1), ym.plusMonths(1).atDay(1), LocalDate.now(reloj), vacioANulo(disciplina),
-                modalidadFiltro, publicoFiltro, expandirVinculos(vinculos), generoFiltro, vacioANulo(facultad));
+                modalidadFiltro, publicoFiltro, expandirVinculos(vinculos), generoFiltro, vacioANulo(facultad),
+                categoriaCursoFiltro, cursoFiltro, vacioANulo(programa));
     }
 
     @Override
-    public OpcionesReporte opciones() {
+    public OpcionesReporte opciones(Integer anio, Integer mes, String disciplina, String categoriaCurso) {
         LocalDate primera = gateway.primeraFechaConDatos();
         LocalDate ultima = gateway.ultimaFechaConDatos();
         String primerMes = primera == null ? null : YearMonth.from(primera).toString();
         String ultimoMes = ultima == null ? primerMes : YearMonth.from(ultima).toString();
         Set<String> modalidades = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         gateway.modalidades().forEach(m -> modalidades.add(normalizarModalidad(m)));
+
+        if ((anio == null) != (mes == null)) {
+            throw new DatosInvalidosExcepcion("anio y mes deben enviarse juntos, nunca uno solo");
+        }
+        YearMonth ym = anio == null ? YearMonth.now(clock) : YearMonth.of(anio, mes);
+        List<CursoConActividad> cursos = gateway.cursosConActividad(ym.atDay(1), ym.plusMonths(1).atDay(1), vacioANulo(disciplina),
+                vacioANulo(categoriaCurso));
+
         return new OpcionesReporte(primerMes, ultimoMes, gateway.disciplinas(), new ArrayList<>(modalidades), PUBLICOS,
-                VINCULOS, gateway.facultades());
+                VINCULOS, gateway.facultades(), cursos);
     }
 
     /** "seleccionado " -> "Seleccionado": sin espacios sobrantes, todo en minuscula salvo la primera letra. */
@@ -207,6 +235,95 @@ public class ReporteServicio implements IReporteServicio {
     /** Solo cuentan M y F (el esquema no admite otro valor); asi la distribucion por vinculo suma igual que los totales. */
     private static boolean sexoValido(FilaCrudaReporte f) {
         return "M".equals(f.sexo()) || "F".equals(f.sexo());
+    }
+
+    static final String SIN_DEPORTE = "Sin deporte";
+
+    /**
+     * Detalle por deporte: a diferencia de {@link #armarFilas}, aqui si se cuentan las personas con sexo nulo u otro distinto
+     * de M/F (en sinDato), para que total = hombres + mujeres + sinDato siempre concilie con las filas crudas de la base.
+     */
+    private static List<DetalleDeporte> armarDetallePorDeporte(List<FilaCrudaReporte> inscritos, List<FilaCrudaReporte> atenciones,
+            Map<String, Long> distintasInscritasPorDeporte, Map<String, Long> distintasAtendidasPorDeporte) {
+        Map<String, long[]> acum = new LinkedHashMap<>();    // [ih, im, isd, ah, am, asd]
+        Map<String, String[]> datos = new LinkedHashMap<>(); // [modalidad, curso, disciplina, publico]
+        sumarConSinDato(inscritos, 0, acum, datos);
+        sumarConSinDato(atenciones, 3, acum, datos);
+
+        Map<String, List<FilaCurso>> cursosPorDeporte = new LinkedHashMap<>();
+        Map<String, long[]> subtotalPorDeporte = new LinkedHashMap<>();
+        acum.forEach((clave, v) -> {
+            String[] d = datos.get(clave);
+            String deporte = d[2];
+            cursosPorDeporte.computeIfAbsent(deporte, k -> new ArrayList<>())
+                    .add(new FilaCurso(d[0], d[1], d[3], new ConteoGenero(v[0], v[1], v[2], v[0] + v[1] + v[2]),
+                            new ConteoGenero(v[3], v[4], v[5], v[3] + v[4] + v[5])));
+            long[] s = subtotalPorDeporte.computeIfAbsent(deporte, k -> new long[6]);
+            for (int i = 0; i < 6; i++) {
+                s[i] += v[i];
+            }
+        });
+
+        List<DetalleDeporte> lista = new ArrayList<>();
+        cursosPorDeporte.forEach((deporte, cursos) -> {
+            cursos.sort(Comparator.comparing(FilaCurso::curso, String.CASE_INSENSITIVE_ORDER));
+            long[] s = subtotalPorDeporte.get(deporte);
+            SubtotalDeporte subtotal = new SubtotalDeporte(new ConteoGenero(s[0], s[1], s[2], s[0] + s[1] + s[2]),
+                    new ConteoGenero(s[3], s[4], s[5], s[3] + s[4] + s[5]),
+                    obtenerConteo(distintasInscritasPorDeporte, deporte), obtenerConteo(distintasAtendidasPorDeporte, deporte));
+            lista.add(new DetalleDeporte(deporte == null || deporte.isBlank() ? SIN_DEPORTE : deporte, cursos, subtotal));
+        });
+        lista.sort(Comparator.comparing(DetalleDeporte::deporte, String.CASE_INSENSITIVE_ORDER));
+        return lista;
+    }
+
+    /**
+     * mapa.getOrDefault(null, ...) lanza NullPointerException si mapa es un Map inmutable (Map.of(), que prohibe null como
+     * argumento de busqueda); por eso nunca se le pasa null directamente, se busca la entrada a mano.
+     */
+    private static long obtenerConteo(Map<String, Long> mapa, String deporte) {
+        if (deporte == null) {
+            for (Map.Entry<String, Long> e : mapa.entrySet()) {
+                if (e.getKey() == null) {
+                    return e.getValue();
+                }
+            }
+            return 0L;
+        }
+        return mapa.getOrDefault(deporte, 0L);
+    }
+
+    /** Igual que {@link #sumar}, pero ademas acumula en el tercer/sexto puesto las personas con sexo nulo u otro distinto de M/F. */
+    private static void sumarConSinDato(List<FilaCrudaReporte> crudas, int desplazamiento, Map<String, long[]> acum,
+            Map<String, String[]> datos) {
+        for (FilaCrudaReporte f : crudas) {
+            String modalidad = normalizarModalidad(f.categoria());
+            String clave = modalidad + "\u0000" + f.curso();
+            long[] v = acum.computeIfAbsent(clave, k -> new long[6]);
+            datos.putIfAbsent(clave, new String[] {modalidad, f.curso(), f.disciplina(), f.publico()});
+            if ("M".equals(f.sexo())) {
+                v[desplazamiento] += f.total();
+            } else if ("F".equals(f.sexo())) {
+                v[desplazamiento + 1] += f.total();
+            } else {
+                v[desplazamiento + 2] += f.total();
+            }
+        }
+    }
+
+    /** Total general: la suma de los subtotales de todos los deportes; personasDistintas reutiliza la consulta global (sin filtrar por deporte). */
+    private static ConteoTotalGeneral armarTotalGeneral(List<DetalleDeporte> detallePorDeporte, Totales totalesExistentes) {
+        long ih = 0, im = 0, isd = 0, ah = 0, am = 0, asd = 0;
+        for (DetalleDeporte d : detallePorDeporte) {
+            ih += d.subtotal().inscritos().hombres();
+            im += d.subtotal().inscritos().mujeres();
+            isd += d.subtotal().inscritos().sinDato();
+            ah += d.subtotal().atenciones().hombres();
+            am += d.subtotal().atenciones().mujeres();
+            asd += d.subtotal().atenciones().sinDato();
+        }
+        return new ConteoTotalGeneral(new ConteoGenero(ih, im, isd, ih + im + isd), new ConteoGenero(ah, am, asd, ah + am + asd),
+                totalesExistentes.personasDistintasInscritas(), totalesExistentes.personasDistintasAtendidas());
     }
 
     private static String etiquetaVinculo(String vinculo, boolean agruparFuncionarios) {

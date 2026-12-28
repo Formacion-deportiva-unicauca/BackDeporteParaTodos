@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,9 @@ import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.OpcionesReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.DetalleDeporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.Fila;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.FilaCurso;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.PorVinculo;
 
 @ExtendWith(MockitoExtension.class)
@@ -46,6 +49,10 @@ class ReporteServicioTest {
         servicio = new ReporteServicio(gateway, reloj);
         lenient().when(gateway.inscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
         lenient().when(gateway.atenciones(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        lenient().when(gateway.personasDistintasInscritasPorDeporte(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of());
+        lenient().when(gateway.personasDistintasAtendidasPorDeporte(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of());
+        lenient().when(gateway.cursosConActividad(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
     }
 
     private static FilaCrudaReporte fila(String categoria, String curso, String vinculo, String sexo, long total, long sinInscripcion) {
@@ -53,7 +60,7 @@ class ReporteServicioTest {
     }
 
     private ReporteMensual reporte() {
-        return servicio.mensual(2026, 10, null, null, null, null, null, null, false);
+        return servicio.mensual(2026, 10, null, null, null, null, null, null, false, null, null, null);
     }
 
     // ── Normalizacion de modalidad ────────────────────────────────────────────
@@ -158,7 +165,7 @@ class ReporteServicioTest {
 
     @Test
     void filtroFuncionarios_seExpandeADocenteAdministrativoYContratista() {
-        servicio.mensual(2026, 10, null, null, null, List.of("Funcionarios"), null, null, false);
+        servicio.mensual(2026, 10, null, null, null, List.of("Funcionarios"), null, null, false, null, null, null);
 
         ArgumentCaptor<ConsultaReporte> captor = ArgumentCaptor.forClass(ConsultaReporte.class);
         verify(gateway).atenciones(captor.capture());
@@ -167,8 +174,8 @@ class ReporteServicioTest {
 
     @Test
     void sinFiltroDeVinculo_seConsultanLosCuatro_yElOrdenPedidoNoImporta() {
-        servicio.mensual(2026, 10, null, null, null, null, null, null, false);
-        servicio.mensual(2026, 10, null, null, null, List.of("contratista", "ESTUDIANTE"), null, null, false);
+        servicio.mensual(2026, 10, null, null, null, null, null, null, false, null, null, null);
+        servicio.mensual(2026, 10, null, null, null, List.of("contratista", "ESTUDIANTE"), null, null, false, null, null, null);
 
         ArgumentCaptor<ConsultaReporte> captor = ArgumentCaptor.forClass(ConsultaReporte.class);
         verify(gateway, org.mockito.Mockito.times(2)).atenciones(captor.capture());
@@ -182,7 +189,7 @@ class ReporteServicioTest {
                 fila("Recreativo", "Natacion", "Estudiante", "M", 10, 0), fila("Recreativo", "Natacion", "Docente", "F", 5, 0),
                 fila("Recreativo", "Natacion", "Administrativo", "M", 3, 0), fila("Recreativo", "Natacion", "Contratista", "M", 2, 0)));
 
-        ReporteMensual agrupado = servicio.mensual(2026, 10, null, null, null, null, null, null, true);
+        ReporteMensual agrupado = servicio.mensual(2026, 10, null, null, null, null, null, null, true, null, null, null);
         ReporteMensual normal = reporte();
 
         assertEquals(List.of("Estudiante", "Funcionarios"), agrupado.porVinculo().stream().map(PorVinculo::vinculo).toList());
@@ -195,7 +202,7 @@ class ReporteServicioTest {
 
     @Test
     void filtrosVacios_seTratanComoSinFiltro_yLaModalidadSeNormaliza() {
-        servicio.mensual(2026, 10, "  ", " SEMILLERO ", " ", null, "", "", false);
+        servicio.mensual(2026, 10, "  ", " SEMILLERO ", " ", null, "", "", false, null, null, null);
 
         ArgumentCaptor<ConsultaReporte> captor = ArgumentCaptor.forClass(ConsultaReporte.class);
         verify(gateway).atenciones(captor.capture());
@@ -209,7 +216,7 @@ class ReporteServicioTest {
 
     @Test
     void elMesDefineElRango_yDiciembreCierraEnEneroDelAnioSiguiente() {
-        servicio.mensual(2026, 12, null, null, null, null, null, null, false);
+        servicio.mensual(2026, 12, null, null, null, null, null, null, false, null, null, null);
 
         ArgumentCaptor<ConsultaReporte> captor = ArgumentCaptor.forClass(ConsultaReporte.class);
         verify(gateway).atenciones(captor.capture());
@@ -220,22 +227,121 @@ class ReporteServicioTest {
 
     @Test
     void parametrosInvalidos_seRechazanConDatosInvalidos() {
-        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(2026, 0, null, null, null, null, null, null, false));
-        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(2026, 13, null, null, null, null, null, null, false));
-        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(1999, 5, null, null, null, null, null, null, false));
-        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(2026, 5, null, null, "TODOS", null, null, null, false));
-        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(2026, 5, null, null, null, null, "X", null, false));
-        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(2026, 5, null, null, null, List.of("Jefe"), null, null, false));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(2026, 0, null, null, null, null, null, null, false, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(2026, 13, null, null, null, null, null, null, false, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(1999, 5, null, null, null, null, null, null, false, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(2026, 5, null, null, "TODOS", null, null, null, false, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(2026, 5, null, null, null, null, "X", null, false, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.mensual(2026, 5, null, null, null, List.of("Jefe"), null, null, false, null, null, null));
     }
 
     @Test
     void generoYPublico_seAceptanSinImportarLasMayusculas() {
-        servicio.mensual(2026, 10, null, null, "mixto", null, "f", null, false);
+        servicio.mensual(2026, 10, null, null, "mixto", null, "f", null, false, null, null, null);
 
         ArgumentCaptor<ConsultaReporte> captor = ArgumentCaptor.forClass(ConsultaReporte.class);
         verify(gateway).atenciones(captor.capture());
         assertEquals("MIXTO", captor.getValue().publico());
         assertEquals("F", captor.getValue().genero());
+    }
+
+    // ── Filtro por curso puntual y por programa ─────────────────────────────────
+
+    @Test
+    void categoriaYCurso_llegaJuntosAlGateway() {
+        servicio.mensual(2026, 10, null, null, null, null, null, null, false, "Recreativo", "Natacion", null);
+
+        ArgumentCaptor<ConsultaReporte> captor = ArgumentCaptor.forClass(ConsultaReporte.class);
+        verify(gateway).atenciones(captor.capture());
+        assertEquals("Recreativo", captor.getValue().categoriaCurso());
+        assertEquals("Natacion", captor.getValue().curso());
+    }
+
+    @Test
+    void categoriaOCursoSoloUno_sinElOtro_esInvalido() {
+        assertThrows(DatosInvalidosExcepcion.class,
+                () -> servicio.mensual(2026, 10, null, null, null, null, null, null, false, "Recreativo", null, null));
+        assertThrows(DatosInvalidosExcepcion.class,
+                () -> servicio.mensual(2026, 10, null, null, null, null, null, null, false, null, "Natacion", null));
+    }
+
+    @Test
+    void cursoQueNoEncajaConLosDemasFiltros_daResultadoVacio_noError() {
+        // El gateway (mockeado) simplemente no devuelve filas para una combinacion que no existe: no hay excepcion.
+        ReporteMensual r = servicio.mensual(2026, 10, null, null, null, null, null, null, false, "Inexistente", "Curso raro", null);
+
+        assertTrue(r.filas().isEmpty());
+    }
+
+    @Test
+    void programa_llegaAlGateway() {
+        servicio.mensual(2026, 10, null, null, null, null, null, null, false, null, null, "Ingenieria de Sistemas");
+
+        ArgumentCaptor<ConsultaReporte> captor = ArgumentCaptor.forClass(ConsultaReporte.class);
+        verify(gateway).atenciones(captor.capture());
+        assertEquals("Ingenieria de Sistemas", captor.getValue().programa());
+    }
+
+    // ── Detalle por deporte (A4) ─────────────────────────────────────────────────
+
+    @Test
+    void detallePorDeporte_agrupaCursosPorDeporteConSuSubtotal() {
+        when(gateway.inscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                fila("Recreativo", "Natacion", "Estudiante", "M", 4, 0), fila("Recreativo", "Natacion", "Estudiante", "F", 6, 0),
+                fila("Semillero", "Futbol", "Estudiante", "M", 3, 0)));
+
+        ReporteMensual r = reporte();
+
+        assertEquals(1, r.detallePorDeporte().size(), "las dos categorias comparten el mismo deporte en la fixture (Voleibol)");
+        DetalleDeporte voleibol = r.detallePorDeporte().stream().filter(d -> d.deporte().equals("Voleibol")).findFirst().orElseThrow();
+        assertEquals(2, voleibol.cursos().size());
+        FilaCurso natacion = voleibol.cursos().stream().filter(c -> c.curso().equals("Natacion")).findFirst().orElseThrow();
+        assertEquals("Recreativo", natacion.categoria());
+        assertEquals(4, natacion.inscritos().hombres());
+        assertEquals(6, natacion.inscritos().mujeres());
+        assertEquals(10, natacion.inscritos().total());
+        assertEquals(13, voleibol.subtotal().inscritos().total(), "el subtotal es la suma de sus cursos (Natacion + Futbol)");
+    }
+
+    @Test
+    void sexoNuloUOtro_seCuentaComoSinDato_enDetallePorDeporteYTotalGeneral() {
+        when(gateway.inscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                fila("Recreativo", "Natacion", "Estudiante", "M", 4, 0), fila("Recreativo", "Natacion", "Estudiante", null, 1, 0),
+                fila("Recreativo", "Natacion", "Estudiante", "OTRO", 2, 0)));
+
+        ReporteMensual r = reporte();
+
+        FilaCurso natacion = r.detallePorDeporte().get(0).cursos().get(0);
+        assertEquals(4, natacion.inscritos().hombres());
+        assertEquals(3, natacion.inscritos().sinDato(), "sexo nulo (1) + sexo distinto de M/F (2)");
+        assertEquals(7, natacion.inscritos().total(), "total = hombres + mujeres + sinDato");
+        assertEquals(3, r.totalGeneral().inscritos().sinDato());
+        assertEquals(7, r.totalGeneral().inscritos().total());
+        // El bloque de filas/totales existente (contrato previo) sigue ignorando el sexo sin dato: no se modifico su calculo.
+        assertEquals(4, r.totales().inscritosTotal());
+    }
+
+    @Test
+    void unaPersonaEnDosCursosDelMismoDeporte_sumaDosVecesEnSubtotal_peroPersonasDistintasNoEsAditivo() {
+        when(gateway.inscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                fila("Recreativo", "Natacion", "Estudiante", "M", 1, 0), fila("Semillero", "Buceo", "Estudiante", "M", 1, 0)));
+        when(gateway.personasDistintasInscritasPorDeporte(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of("Voleibol", 1L));
+
+        ReporteMensual r = reporte();
+
+        DetalleDeporte voleibol = r.detallePorDeporte().get(0);
+        assertEquals(2, voleibol.subtotal().inscritos().total(), "la misma persona en dos cursos del deporte suma dos veces");
+        assertEquals(1, voleibol.subtotal().personasDistintasInscritas(), "pero es una sola persona distinta");
+    }
+
+    @Test
+    void cursoSinDeporteAsignado_vaEnSinDeporte() {
+        when(gateway.atenciones(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                new FilaCrudaReporte("Recreativo", "Ajedrez", null, "MIXTO", "Estudiante", "M", 1, 0)));
+
+        ReporteMensual r = reporte();
+
+        assertEquals(ReporteServicio.SIN_DEPORTE, r.detallePorDeporte().get(0).deporte());
     }
 
     // ── Opciones ──────────────────────────────────────────────────────────────
@@ -248,7 +354,7 @@ class ReporteServicioTest {
         when(gateway.disciplinas()).thenReturn(List.of("Futbol", "Voleibol"));
         when(gateway.facultades()).thenReturn(List.of("Ingenieria"));
 
-        OpcionesReporte o = servicio.opciones();
+        OpcionesReporte o = servicio.opciones(null, null, null, null);
 
         assertEquals("2026-10", o.primerMes());
         assertEquals("2026-11", o.ultimoMes());
@@ -262,10 +368,35 @@ class ReporteServicioTest {
         when(gateway.primeraFechaConDatos()).thenReturn(null);
         when(gateway.ultimaFechaConDatos()).thenReturn(null);
 
-        OpcionesReporte o = servicio.opciones();
+        OpcionesReporte o = servicio.opciones(null, null, null, null);
 
         assertNull(o.primerMes());
         assertNull(o.ultimoMes());
+    }
+
+    @Test
+    void opciones_sinAnioNiMes_usaElMesActualDelReloj() {
+        servicio.opciones(null, null, null, null);
+
+        verify(gateway).cursosConActividad(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 1), null, null);
+    }
+
+    @Test
+    void opciones_conAnioYMes_pasaElRangoYLosFiltrosAlGateway() {
+        when(gateway.cursosConActividad(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 1), "Voleibol", "Recreativo"))
+                .thenReturn(List.of(new co.edu.unicauca.deporteParaTodos.dominio.modelo.CursoConActividad("Recreativo", "Natacion",
+                        "Voleibol", "MIXTO")));
+
+        OpcionesReporte o = servicio.opciones(2026, 10, "Voleibol", "Recreativo");
+
+        assertEquals(1, o.cursos().size());
+        assertEquals("Natacion", o.cursos().get(0).curso());
+    }
+
+    @Test
+    void opciones_soloAnioOSoloMes_esInvalido() {
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.opciones(2026, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.opciones(null, 10, null, null));
     }
 
     @Test

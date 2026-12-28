@@ -2,13 +2,16 @@ package co.edu.unicauca.deporteParaTodos.infraestructura.adaptadores.adaptadores
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IReporteGateway;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaReporte;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.CursoConActividad;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaReporte;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -48,6 +51,8 @@ public class ReporteGateway implements IReporteGateway {
               AND (:disciplina IS NULL OR c.DEPT_NOMBRE = :disciplina)
               AND (:modalidad IS NULL OR LOWER(TRIM(cc.CAT_TITULO)) = :modalidad)
               AND (:publico IS NULL OR c.CUR_PUBLICO = :publico)
+              AND (:categoriaCurso IS NULL OR LOWER(TRIM(cc.CAT_TITULO)) = LOWER(TRIM(:categoriaCurso)))
+              AND (:nombreCurso IS NULL OR LOWER(TRIM(c.CUR_NOMBRE)) = LOWER(TRIM(:nombreCurso)))
             """;
 
     private static final String FILTRO_PERSONA = """
@@ -57,6 +62,9 @@ public class ReporteGateway implements IReporteGateway {
                     SELECT 1 FROM tbl_intermedia_alumno_programa ip
                     JOIN tbl_programa pr ON pr.PRG_NOMBRE = ip.PRG_NOMBRE
                     WHERE ip.PERF_ID = al.PERF_ID AND ip.META_ELIMINADO = 0 AND pr.FAC_NOMBRE = :facultad))
+              AND (:programa IS NULL OR EXISTS (
+                    SELECT 1 FROM tbl_intermedia_alumno_programa ipp
+                    WHERE ipp.PERF_ID = al.PERF_ID AND ipp.META_ELIMINADO = 0 AND ipp.PRG_NOMBRE = :programa))
             """;
 
     static final String DESDE_INSCRIPCIONES = """
@@ -118,6 +126,42 @@ public class ReporteGateway implements IReporteGateway {
     private static final String SQL_ATENCIONES = COLUMNAS + SIN_INSCRIPCION + DESDE_ATENCIONES + AGRUPAR;
     private static final String SQL_PERSONAS_INSCRITAS = "SELECT COUNT(DISTINCT i.PERF_ID) " + DESDE_INSCRIPCIONES;
     private static final String SQL_PERSONAS_ATENDIDAS = "SELECT COUNT(DISTINCT a.PERF_ID) " + DESDE_ATENCIONES;
+    private static final String SQL_PERSONAS_INSCRITAS_POR_DEPORTE =
+            "SELECT c.DEPT_NOMBRE, COUNT(DISTINCT i.PERF_ID) " + DESDE_INSCRIPCIONES + " GROUP BY c.DEPT_NOMBRE";
+    private static final String SQL_PERSONAS_ATENDIDAS_POR_DEPORTE =
+            "SELECT c.DEPT_NOMBRE, COUNT(DISTINCT a.PERF_ID) " + DESDE_ATENCIONES + " GROUP BY c.DEPT_NOMBRE";
+
+    /** Un curso tiene actividad en el mes si tiene alguna inscripcion INSCRITO vigente, o alguna atencion PRESENTE. */
+    private static final String SQL_CURSOS_CON_ACTIVIDAD = """
+            SELECT DISTINCT cc.CAT_TITULO, c.CUR_NOMBRE, c.DEPT_NOMBRE, c.CUR_PUBLICO
+            FROM tbl_curso c
+            JOIN tbl_categoria_curso cc ON cc.CAT_TITULO = c.CAT_TITULO
+            WHERE c.META_ELIMINADO = 0 AND cc.META_ELIMINADO = 0
+              AND LOWER(TRIM(cc.CAT_TITULO)) NOT IN ('representativa institucional')
+              AND (:disciplina IS NULL OR c.DEPT_NOMBRE = :disciplina)
+              AND (:categoriaCurso IS NULL OR LOWER(TRIM(cc.CAT_TITULO)) = LOWER(TRIM(:categoriaCurso)))
+              AND (
+                EXISTS (
+                    SELECT 1 FROM tbl_grupo g
+                    JOIN tbl_inscripcion i ON i.CAT_TITULO = g.CAT_TITULO AND i.CUR_NOMBRE = g.CUR_NOMBRE
+                                           AND i.GRP_ANIO = g.GRP_ANIO AND i.GRP_ITERABLE = g.GRP_ITERABLE
+                    WHERE g.CAT_TITULO = c.CAT_TITULO AND g.CUR_NOMBRE = c.CUR_NOMBRE AND COALESCE(g.META_ELIMINADO, 0) = 0
+                      AND i.META_ELIMINADO = 0 AND i.INSCR_ESTADO = 'INSCRITO'
+                      AND i.INSCR_FECHAINSCRIPCION < :finExclusivo
+                      AND (i.INSCR_FECHADESVINCULACION IS NULL OR i.INSCR_FECHADESVINCULACION >= :inicio)
+                )
+                OR EXISTS (
+                    SELECT 1 FROM tbl_grupo g
+                    JOIN tbl_clase cl ON cl.CAT_TITULO = g.CAT_TITULO AND cl.CUR_NOMBRE = g.CUR_NOMBRE
+                                      AND cl.GRP_ANIO = g.GRP_ANIO AND cl.GRP_ITERABLE = g.GRP_ITERABLE
+                    JOIN tbl_asistencia a ON a.CLS_CODIGO = cl.CLS_CODIGO
+                    WHERE g.CAT_TITULO = c.CAT_TITULO AND g.CUR_NOMBRE = c.CUR_NOMBRE AND COALESCE(g.META_ELIMINADO, 0) = 0
+                      AND cl.CLS_FECHA >= :inicio AND cl.CLS_FECHA < :finExclusivo AND cl.META_ELIMINADO = 0
+                      AND a.META_ELIMINADO = 0 AND a.ASI_ESTADO = 'PRESENTE'
+                )
+              )
+            ORDER BY c.DEPT_NOMBRE, c.CUR_NOMBRE
+            """;
     private static final String SQL_PRIMERA_INSCRIPCION =
             "SELECT MIN(INSCR_FECHAINSCRIPCION) FROM tbl_inscripcion WHERE META_ELIMINADO = 0 AND INSCR_ESTADO = 'INSCRITO'";
     private static final String SQL_PRIMERA_ATENCION = FECHAS_ATENCION_MIN;
@@ -158,6 +202,45 @@ public class ReporteGateway implements IReporteGateway {
         Query query = em.createNativeQuery(SQL_PERSONAS_ATENDIDAS);
         enlazarAtenciones(query, q);
         return numero(query.getSingleResult());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> personasDistintasInscritasPorDeporte(ConsultaReporte q) {
+        Query query = em.createNativeQuery(SQL_PERSONAS_INSCRITAS_POR_DEPORTE);
+        enlazarInscripciones(query, q);
+        return porDeporte(query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Long> personasDistintasAtendidasPorDeporte(ConsultaReporte q) {
+        Query query = em.createNativeQuery(SQL_PERSONAS_ATENDIDAS_POR_DEPORTE);
+        enlazarAtenciones(query, q);
+        return porDeporte(query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    public List<CursoConActividad> cursosConActividad(LocalDate inicio, LocalDate finExclusivo, String disciplina, String categoriaCurso) {
+        Query query = em.createNativeQuery(SQL_CURSOS_CON_ACTIVIDAD);
+        query.setParameter("inicio", inicio);
+        query.setParameter("finExclusivo", finExclusivo);
+        query.setParameter("disciplina", disciplina);
+        query.setParameter("categoriaCurso", categoriaCurso);
+        List<Object[]> crudas = query.getResultList();
+        return crudas.stream()
+                .map(o -> new CursoConActividad((String) o[0], (String) o[1], (String) o[2], (String) o[3]))
+                .toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Long> porDeporte(Query query) {
+        Map<String, Long> resultado = new HashMap<>();
+        List<Object[]> crudas = query.getResultList();
+        crudas.forEach(o -> resultado.put((String) o[0], numero(o[1])));
+        return resultado;
     }
 
     @Override
@@ -228,12 +311,15 @@ public class ReporteGateway implements IReporteGateway {
         query.setParameter("disciplina", q.disciplina());
         query.setParameter("modalidad", q.modalidad());
         query.setParameter("publico", q.publico());
+        query.setParameter("categoriaCurso", q.categoriaCurso());
+        query.setParameter("nombreCurso", q.curso());
     }
 
     private static void enlazarPersona(Query query, ConsultaReporte q) {
         query.setParameter("vinculos", q.vinculos());
         query.setParameter("genero", q.genero());
         query.setParameter("facultad", q.facultad());
+        query.setParameter("programa", q.programa());
     }
 
     @SuppressWarnings("unchecked")

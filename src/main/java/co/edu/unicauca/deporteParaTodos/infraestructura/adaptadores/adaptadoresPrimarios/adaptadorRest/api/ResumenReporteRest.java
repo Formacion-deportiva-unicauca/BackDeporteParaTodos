@@ -39,10 +39,16 @@ public class ResumenReporteRest {
             @Parameter(description = "ESTUDIANTE, FUNCIONARIO o MIXTO") @RequestParam(required = false) String publico,
             @Parameter(description = "M o F") @RequestParam(required = false) String genero,
             @Parameter(description = "Facultad: quedan fuera administrativos y contratistas, que no tienen facultad registrada")
-            @RequestParam(required = false) String facultad) {
+            @RequestParam(required = false) String facultad,
+            @Parameter(description = "Categoria del curso (identifica un curso puntual junto con curso; siempre los dos juntos)")
+            @RequestParam(required = false) String categoria,
+            @Parameter(description = "Nombre del curso (identifica un curso puntual junto con categoria; siempre los dos juntos)")
+            @RequestParam(required = false) String curso,
+            @Parameter(description = "Nombre del programa academico del alumno") @RequestParam(required = false) String programa) {
         PeticionLogger.log(LOGGER, "GET", "/api/v2/reportes/mensual/resumen-deporte-instructor", "anio=" + anio + ", mes=" + mes
                 + ", disciplina=" + disciplina + ", modalidad=" + modalidad + ", publico=" + publico + ", genero=" + genero
-                + ", facultad=" + facultad);
-        return ResponseEntity.ok(servicio.resumenDeporteInstructor(anio, mes, disciplina, modalidad, publico, genero, facultad));
+                + ", facultad=" + facultad + ", categoria=" + categoria + ", curso=" + curso + ", programa=" + programa);
+        return ResponseEntity.ok(servicio.resumenDeporteInstructor(anio, mes, disciplina, modalidad, publico, genero, facultad,
+                categoria, curso, programa));
     }
 }

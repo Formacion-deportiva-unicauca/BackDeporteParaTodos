@@ -46,18 +46,33 @@ public class ReporteRest {
             @Parameter(description = "Facultad: quedan fuera administrativos y contratistas, que no tienen facultad registrada")
             @RequestParam(required = false) String facultad,
             @Parameter(description = "Agrupa Docente, Administrativo y Contratista como Funcionarios en la distribucion por vinculo")
-            @RequestParam(defaultValue = "false") boolean agruparFuncionarios) {
+            @RequestParam(defaultValue = "false") boolean agruparFuncionarios,
+            @Parameter(description = "Categoria del curso (identifica un curso puntual junto con curso; siempre los dos juntos)")
+            @RequestParam(required = false) String categoria,
+            @Parameter(description = "Nombre del curso (identifica un curso puntual junto con categoria; siempre los dos juntos)")
+            @RequestParam(required = false) String curso,
+            @Parameter(description = "Nombre del programa academico del alumno") @RequestParam(required = false) String programa) {
         PeticionLogger.log(LOGGER, "GET", "/api/v2/reportes/mensual", "anio=" + anio + ", mes=" + mes + ", disciplina=" + disciplina
                 + ", modalidad=" + modalidad + ", publico=" + publico + ", vinculo=" + vinculo + ", genero=" + genero
-                + ", facultad=" + facultad + ", agruparFuncionarios=" + agruparFuncionarios);
-        return ResponseEntity.ok(servicio.mensual(anio, mes, disciplina, modalidad, publico, vinculo, genero, facultad, agruparFuncionarios));
+                + ", facultad=" + facultad + ", agruparFuncionarios=" + agruparFuncionarios + ", categoria=" + categoria
+                + ", curso=" + curso + ", programa=" + programa);
+        return ResponseEntity.ok(servicio.mensual(anio, mes, disciplina, modalidad, publico, vinculo, genero, facultad,
+                agruparFuncionarios, categoria, curso, programa));
     }
 
-    @Operation(summary = "Valores de los filtros del reporte y primer y ultimo mes con datos")
+    @Operation(summary = "Valores de los filtros del reporte, primer y ultimo mes con datos, y cursos con actividad en el mes "
+            + "(anio/mes opcionales: por defecto el mes actual; disciplina y categoria reducen la lista de cursos)")
     @PreAuthorize("hasAuthority('Coordinador')")
     @GetMapping("mensual/opciones")
-    public ResponseEntity<OpcionesReporte> opciones() {
-        PeticionLogger.log(LOGGER, "GET", "/api/v2/reportes/mensual/opciones", "");
-        return ResponseEntity.ok(servicio.opciones());
+    public ResponseEntity<OpcionesReporte> opciones(
+            @Parameter(description = "Anio del mes a consultar para la lista de cursos; por defecto el mes actual")
+            @RequestParam(required = false) Integer anio,
+            @Parameter(description = "Mes (1 a 12) a consultar para la lista de cursos; por defecto el mes actual")
+            @RequestParam(required = false) Integer mes,
+            @RequestParam(required = false) String disciplina,
+            @Parameter(description = "Modalidad (categoria del curso), sin importar mayusculas") @RequestParam(required = false) String categoria) {
+        PeticionLogger.log(LOGGER, "GET", "/api/v2/reportes/mensual/opciones", "anio=" + anio + ", mes=" + mes
+                + ", disciplina=" + disciplina + ", categoria=" + categoria);
+        return ResponseEntity.ok(servicio.opciones(anio, mes, disciplina, categoria));
     }
 }
