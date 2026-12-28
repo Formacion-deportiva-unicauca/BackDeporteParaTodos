@@ -41,7 +41,12 @@ public record ReporteMensual(int anio, int mes, Filtros filtros, List<Fila> fila
     }
 
     /** Una fila por curso dentro de un deporte. categoria y curso identifican el curso puntual (ver ConsultaReporte). */
-    public record FilaCurso(String categoria, String curso, String publico, ConteoGenero inscritos, ConteoGenero atenciones) {
+    public record FilaCurso(String categoria, String curso, String publico, ConteoGenero inscritos, ConteoGenero atenciones,
+            List<InscritosVinculo> inscritosPorVinculo) {
+    }
+
+    /** Inscritos de un vinculo (o "Funcionarios" / "Sin vinculo"); mismo criterio que ConteoGenero.total de inscritos. */
+    public record InscritosVinculo(String vinculo, long inscritos) {
     }
 
     /**
@@ -49,7 +54,7 @@ public record ReporteMensual(int anio, int mes, Filtros filtros, List<Fila> fila
      * cuenta dos veces); personasDistintasInscritas/Atendidas salen de una consulta aparte (no son aditivas).
      */
     public record SubtotalDeporte(ConteoGenero inscritos, ConteoGenero atenciones, long personasDistintasInscritas,
-            long personasDistintasAtendidas) {
+            long personasDistintasAtendidas, List<InscritosVinculo> inscritosPorVinculo) {
     }
 
     /** Detalle por deporte: sus cursos con actividad en el mes y el subtotal del deporte. */
@@ -58,6 +63,6 @@ public record ReporteMensual(int anio, int mes, Filtros filtros, List<Fila> fila
 
     /** Total general: la suma de los subtotales de todos los deportes (respeta los filtros vigentes). */
     public record ConteoTotalGeneral(ConteoGenero inscritos, ConteoGenero atenciones, long personasDistintasInscritas,
-            long personasDistintasAtendidas) {
+            long personasDistintasAtendidas, List<InscritosVinculo> inscritosPorVinculo) {
     }
 }

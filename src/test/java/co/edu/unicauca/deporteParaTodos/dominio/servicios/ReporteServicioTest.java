@@ -334,6 +334,77 @@ class ReporteServicioTest {
         assertEquals(1, voleibol.subtotal().personasDistintasInscritas(), "pero es una sola persona distinta");
     }
 
+    // ── Inscritos por vinculo ───────────────────────────────────────────────────
+
+    private static String texto(List<ReporteMensual.InscritosVinculo> lista) {
+        return lista.stream().map(v -> v.vinculo() + "=" + v.inscritos()).collect(java.util.stream.Collectors.joining(","));
+    }
+
+    @Test
+    void inscritosPorVinculo_siempreLosCuatroVinculosEnOrdenFijo_conCeros() {
+        when(gateway.inscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                fila("Recreativo", "Natacion", "Contratista", "M", 2, 0), fila("Recreativo", "Natacion", "Estudiante", "F", 3, 0),
+                fila("Recreativo", "Natacion", "Contratista", "F", 1, 0), fila("Recreativo", "Buceo", "Docente", "M", 4, 0)));
+
+        ReporteMensual r = reporte();
+
+        DetalleDeporte d = r.detallePorDeporte().get(0);
+        FilaCurso natacion = d.cursos().stream().filter(c -> c.curso().equals("Natacion")).findFirst().orElseThrow();
+        FilaCurso buceo = d.cursos().stream().filter(c -> c.curso().equals("Buceo")).findFirst().orElseThrow();
+        assertEquals("Estudiante=3,Docente=0,Administrativo=0,Contratista=3", texto(natacion.inscritosPorVinculo()));
+        assertEquals("Estudiante=0,Docente=4,Administrativo=0,Contratista=0", texto(buceo.inscritosPorVinculo()));
+        assertEquals("Estudiante=3,Docente=4,Administrativo=0,Contratista=3", texto(d.subtotal().inscritosPorVinculo()));
+        assertEquals("Estudiante=3,Docente=4,Administrativo=0,Contratista=3", texto(r.totalGeneral().inscritosPorVinculo()));
+        assertEquals(natacion.inscritos().total(), natacion.inscritosPorVinculo().stream().mapToLong(ReporteMensual.InscritosVinculo::inscritos).sum());
+    }
+
+    @Test
+    void inscritosPorVinculo_sinInscritos_devuelveLasCuatroColumnasEnCero() {
+        when(gateway.atenciones(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(fila("Recreativo", "Natacion", "Estudiante", "M", 1, 0)));
+
+        ReporteMensual r = reporte();
+
+        assertEquals("Estudiante=0,Docente=0,Administrativo=0,Contratista=0", texto(r.detallePorDeporte().get(0).cursos().get(0).inscritosPorVinculo()));
+        assertEquals("Estudiante=0,Docente=0,Administrativo=0,Contratista=0", texto(r.totalGeneral().inscritosPorVinculo()));
+    }
+
+    @Test
+    void inscritosPorVinculo_agruparFuncionarios_unaSolaEntradaFuncionarios() {
+        when(gateway.inscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                fila("Recreativo", "Natacion", "Estudiante", "M", 2, 0), fila("Recreativo", "Natacion", "Docente", "M", 1, 0),
+                fila("Recreativo", "Natacion", "Administrativo", "F", 2, 0), fila("Recreativo", "Natacion", "Contratista", "F", 3, 0)));
+
+        ReporteMensual r = servicio.mensual(2026, 10, null, null, null, null, null, null, true, null, null, null);
+
+        assertEquals("Estudiante=2,Funcionarios=6", texto(r.detallePorDeporte().get(0).cursos().get(0).inscritosPorVinculo()));
+        assertEquals("Estudiante=2,Funcionarios=6", texto(r.detallePorDeporte().get(0).subtotal().inscritosPorVinculo()));
+        assertEquals("Estudiante=2,Funcionarios=6", texto(r.totalGeneral().inscritosPorVinculo()));
+    }
+
+    @Test
+    void inscritosPorVinculo_vinculoNuloODesconocido_vaAlFinalComoSinVinculo_yLaSumaConcilia() {
+        when(gateway.inscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                fila("Recreativo", "Natacion", "Estudiante", "M", 2, 0), fila("Recreativo", "Natacion", null, "F", 1, 0),
+                fila("Recreativo", "Natacion", "Egresado", "M", 2, 0)));
+
+        ReporteMensual r = reporte();
+
+        FilaCurso natacion = r.detallePorDeporte().get(0).cursos().get(0);
+        assertEquals("Estudiante=2,Docente=0,Administrativo=0,Contratista=0,Sin v\u00ednculo=3", texto(natacion.inscritosPorVinculo()));
+        assertEquals(5, natacion.inscritos().total());
+        assertEquals("Estudiante=2,Docente=0,Administrativo=0,Contratista=0,Sin v\u00ednculo=3", texto(r.totalGeneral().inscritosPorVinculo()));
+    }
+
+    @Test
+    void inscritosPorVinculo_unaPersonaEnDosCursosDelMismoDeporte_subtotalEsLaSumaDeLasFilas() {
+        when(gateway.inscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                fila("Recreativo", "Natacion", "Estudiante", "M", 1, 0), fila("Semillero", "Buceo", "Estudiante", "M", 1, 0)));
+
+        ReporteMensual r = reporte();
+
+        assertEquals("Estudiante=2,Docente=0,Administrativo=0,Contratista=0", texto(r.detallePorDeporte().get(0).subtotal().inscritosPorVinculo()));
+    }
+
     @Test
     void cursoSinDeporteAsignado_vaEnSinDeporte() {
         when(gateway.atenciones(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(

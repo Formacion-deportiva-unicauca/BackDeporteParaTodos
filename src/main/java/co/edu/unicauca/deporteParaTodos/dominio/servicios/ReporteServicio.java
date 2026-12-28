@@ -30,6 +30,7 @@ import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.DetalleDep
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.Fila;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.FilaCurso;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.Filtros;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.InscritosVinculo;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.PorVinculo;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.SubtotalDeporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.Totales;
@@ -79,8 +80,9 @@ public class ReporteServicio implements IReporteServicio {
         Calidad calidad = new Calidad(gateway.clasesSinConfirmar(consulta), sinInscripcion);
 
         List<DetalleDeporte> detallePorDeporte = armarDetallePorDeporte(inscritos, atenciones,
-                gateway.personasDistintasInscritasPorDeporte(consulta), gateway.personasDistintasAtendidasPorDeporte(consulta));
-        ConteoTotalGeneral totalGeneral = armarTotalGeneral(detallePorDeporte, totales);
+                gateway.personasDistintasInscritasPorDeporte(consulta), gateway.personasDistintasAtendidasPorDeporte(consulta),
+                agruparFuncionarios);
+        ConteoTotalGeneral totalGeneral = armarTotalGeneral(detallePorDeporte, totales, agruparFuncionarios);
 
         Filtros filtros = new Filtros(disciplinaFiltro, modalidadFiltro == null ? null : normalizarModalidad(modalidadFiltro), publicoFiltro,
                 vinculosFiltro, generoFiltro, facultadFiltro, agruparFuncionarios, consulta.categoriaCurso(), consulta.curso(), consulta.programa());
@@ -244,20 +246,30 @@ public class ReporteServicio implements IReporteServicio {
      * de M/F (en sinDato), para que total = hombres + mujeres + sinDato siempre concilie con las filas crudas de la base.
      */
     private static List<DetalleDeporte> armarDetallePorDeporte(List<FilaCrudaReporte> inscritos, List<FilaCrudaReporte> atenciones,
-            Map<String, Long> distintasInscritasPorDeporte, Map<String, Long> distintasAtendidasPorDeporte) {
+            Map<String, Long> distintasInscritasPorDeporte, Map<String, Long> distintasAtendidasPorDeporte,
+            boolean agruparFuncionarios) {
         Map<String, long[]> acum = new LinkedHashMap<>();    // [ih, im, isd, ah, am, asd]
         Map<String, String[]> datos = new LinkedHashMap<>(); // [modalidad, curso, disciplina, publico]
         sumarConSinDato(inscritos, 0, acum, datos);
         sumarConSinDato(atenciones, 3, acum, datos);
+        Map<String, Map<String, Long>> vinculosPorCurso = new LinkedHashMap<>();
+        for (FilaCrudaReporte f : inscritos) {
+            String clave = normalizarModalidad(f.categoria()) + "\u0000" + f.curso();
+            vinculosPorCurso.computeIfAbsent(clave, k -> new LinkedHashMap<>()).merge(etiquetaInscritos(f.vinculo(), agruparFuncionarios), f.total(), Long::sum);
+        }
 
         Map<String, List<FilaCurso>> cursosPorDeporte = new LinkedHashMap<>();
         Map<String, long[]> subtotalPorDeporte = new LinkedHashMap<>();
+        Map<String, Map<String, Long>> vinculosPorDeporte = new LinkedHashMap<>();
         acum.forEach((clave, v) -> {
             String[] d = datos.get(clave);
             String deporte = d[2];
             cursosPorDeporte.computeIfAbsent(deporte, k -> new ArrayList<>())
                     .add(new FilaCurso(d[0], d[1], d[3], new ConteoGenero(v[0], v[1], v[2], v[0] + v[1] + v[2]),
-                            new ConteoGenero(v[3], v[4], v[5], v[3] + v[4] + v[5])));
+                            new ConteoGenero(v[3], v[4], v[5], v[3] + v[4] + v[5]),
+                            listaInscritosPorVinculo(vinculosPorCurso.get(clave), agruparFuncionarios)));
+            Map<String, Long> deVinculos = vinculosPorDeporte.computeIfAbsent(deporte, k -> new LinkedHashMap<>());
+            vinculosPorCurso.getOrDefault(clave, Map.of()).forEach((etiqueta, n) -> deVinculos.merge(etiqueta, n, Long::sum));
             long[] s = subtotalPorDeporte.computeIfAbsent(deporte, k -> new long[6]);
             for (int i = 0; i < 6; i++) {
                 s[i] += v[i];
@@ -270,7 +282,8 @@ public class ReporteServicio implements IReporteServicio {
             long[] s = subtotalPorDeporte.get(deporte);
             SubtotalDeporte subtotal = new SubtotalDeporte(new ConteoGenero(s[0], s[1], s[2], s[0] + s[1] + s[2]),
                     new ConteoGenero(s[3], s[4], s[5], s[3] + s[4] + s[5]),
-                    obtenerConteo(distintasInscritasPorDeporte, deporte), obtenerConteo(distintasAtendidasPorDeporte, deporte));
+                    obtenerConteo(distintasInscritasPorDeporte, deporte), obtenerConteo(distintasAtendidasPorDeporte, deporte),
+                    listaInscritosPorVinculo(vinculosPorDeporte.get(deporte), agruparFuncionarios));
             lista.add(new DetalleDeporte(deporte == null || deporte.isBlank() ? SIN_DEPORTE : deporte, cursos, subtotal));
         });
         lista.sort(Comparator.comparing(DetalleDeporte::deporte, String.CASE_INSENSITIVE_ORDER));
@@ -312,7 +325,9 @@ public class ReporteServicio implements IReporteServicio {
     }
 
     /** Total general: la suma de los subtotales de todos los deportes; personasDistintas reutiliza la consulta global (sin filtrar por deporte). */
-    private static ConteoTotalGeneral armarTotalGeneral(List<DetalleDeporte> detallePorDeporte, Totales totalesExistentes) {
+    private static ConteoTotalGeneral armarTotalGeneral(List<DetalleDeporte> detallePorDeporte, Totales totalesExistentes,
+            boolean agruparFuncionarios) {
+        Map<String, Long> porVinculo = new LinkedHashMap<>();
         long ih = 0, im = 0, isd = 0, ah = 0, am = 0, asd = 0;
         for (DetalleDeporte d : detallePorDeporte) {
             ih += d.subtotal().inscritos().hombres();
@@ -321,9 +336,36 @@ public class ReporteServicio implements IReporteServicio {
             ah += d.subtotal().atenciones().hombres();
             am += d.subtotal().atenciones().mujeres();
             asd += d.subtotal().atenciones().sinDato();
+            d.subtotal().inscritosPorVinculo().forEach(v -> porVinculo.merge(v.vinculo(), v.inscritos(), Long::sum));
         }
         return new ConteoTotalGeneral(new ConteoGenero(ih, im, isd, ih + im + isd), new ConteoGenero(ah, am, asd, ah + am + asd),
-                totalesExistentes.personasDistintasInscritas(), totalesExistentes.personasDistintasAtendidas());
+                totalesExistentes.personasDistintasInscritas(), totalesExistentes.personasDistintasAtendidas(),
+                listaInscritosPorVinculo(porVinculo, agruparFuncionarios));
+    }
+
+    static final String SIN_VINCULO = "Sin v\u00ednculo";
+
+    /** Etiqueta de un inscrito: Funcionarios si se agrupan, y "Sin vinculo" si es nulo o no es uno de los cuatro conocidos. */
+    private static String etiquetaInscritos(String vinculo, boolean agruparFuncionarios) {
+        return vinculo != null && VINCULOS.contains(vinculo) ? etiquetaVinculo(vinculo, agruparFuncionarios) : SIN_VINCULO;
+    }
+
+    /**
+     * Columnas fijas (aunque valgan 0): Estudiante, Docente, Administrativo, Contratista; o Estudiante, Funcionarios si se agrupan.
+     * "Sin vinculo" solo aparece, al final, si tiene inscritos. No depende del filtro vinculo[]: ese filtro ya recorta las filas.
+     */
+    private static List<InscritosVinculo> listaInscritosPorVinculo(Map<String, Long> conteos, boolean agruparFuncionarios) {
+        Map<String, Long> c = conteos == null ? Map.of() : conteos;
+        List<String> columnas = agruparFuncionarios ? List.of("Estudiante", FUNCIONARIOS) : VINCULOS;
+        List<InscritosVinculo> lista = new ArrayList<>();
+        for (String columna : columnas) {
+            lista.add(new InscritosVinculo(columna, c.getOrDefault(columna, 0L)));
+        }
+        long sin = c.getOrDefault(SIN_VINCULO, 0L);
+        if (sin > 0) {
+            lista.add(new InscritosVinculo(SIN_VINCULO, sin));
+        }
+        return lista;
     }
 
     private static String etiquetaVinculo(String vinculo, boolean agruparFuncionarios) {
