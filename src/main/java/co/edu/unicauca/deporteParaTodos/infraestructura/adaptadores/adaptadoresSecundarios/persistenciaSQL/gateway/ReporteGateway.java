@@ -33,14 +33,14 @@ public class ReporteGateway implements IReporteGateway {
             JOIN tbl_categoria_curso cc ON cc.CAT_TITULO = c.CAT_TITULO
             """;
 
-    private static final String UNIONES_GRUPO_CLASE = """
+    static final String UNIONES_GRUPO_CLASE = """
             JOIN tbl_grupo g ON g.CAT_TITULO = cl.CAT_TITULO AND g.CUR_NOMBRE = cl.CUR_NOMBRE
                             AND g.GRP_ANIO = cl.GRP_ANIO AND g.GRP_ITERABLE = cl.GRP_ITERABLE
             JOIN tbl_curso c ON c.CAT_TITULO = g.CAT_TITULO AND c.CUR_NOMBRE = g.CUR_NOMBRE
             JOIN tbl_categoria_curso cc ON cc.CAT_TITULO = c.CAT_TITULO
             """;
 
-    private static final String FILTRO_CURSO = """
+    static final String FILTRO_CURSO = """
               AND COALESCE(g.META_ELIMINADO, 0) = 0
               AND c.META_ELIMINADO = 0
               AND cc.META_ELIMINADO = 0
@@ -59,7 +59,7 @@ public class ReporteGateway implements IReporteGateway {
                     WHERE ip.PERF_ID = al.PERF_ID AND ip.META_ELIMINADO = 0 AND pr.FAC_NOMBRE = :facultad))
             """;
 
-    private static final String DESDE_INSCRIPCIONES = """
+    static final String DESDE_INSCRIPCIONES = """
             FROM tbl_inscripcion i
             JOIN tbl_alumno al ON al.PERF_ID = i.PERF_ID
             JOIN tbl_perfil p ON p.PERF_ID = i.PERF_ID
@@ -69,7 +69,7 @@ public class ReporteGateway implements IReporteGateway {
               AND (i.INSCR_FECHADESVINCULACION IS NULL OR i.INSCR_FECHADESVINCULACION >= :inicio)
             """ + FILTRO_CURSO + FILTRO_PERSONA;
 
-    private static final String DESDE_ATENCIONES = """
+    static final String DESDE_ATENCIONES = """
             FROM tbl_clase cl
             JOIN tbl_asistencia a ON a.CLS_CODIGO = cl.CLS_CODIGO
             JOIN tbl_alumno al ON al.PERF_ID = a.PERF_ID
@@ -210,21 +210,21 @@ public class ReporteGateway implements IReporteGateway {
                 .getResultList();
     }
 
-    private static void enlazarInscripciones(Query query, ConsultaReporte q) {
+    static void enlazarInscripciones(Query query, ConsultaReporte q) {
         query.setParameter("inicio", LocalDateTime.of(q.inicio(), java.time.LocalTime.MIDNIGHT));
         query.setParameter("finExclusivo", LocalDateTime.of(q.finExclusivo(), java.time.LocalTime.MIDNIGHT));
         enlazarCurso(query, q);
         enlazarPersona(query, q);
     }
 
-    private static void enlazarAtenciones(Query query, ConsultaReporte q) {
+    static void enlazarAtenciones(Query query, ConsultaReporte q) {
         query.setParameter("inicio", q.inicio());
         query.setParameter("finExclusivo", q.finExclusivo());
         enlazarCurso(query, q);
         enlazarPersona(query, q);
     }
 
-    private static void enlazarCurso(Query query, ConsultaReporte q) {
+    static void enlazarCurso(Query query, ConsultaReporte q) {
         query.setParameter("disciplina", q.disciplina());
         query.setParameter("modalidad", q.modalidad());
         query.setParameter("publico", q.publico());
@@ -243,7 +243,7 @@ public class ReporteGateway implements IReporteGateway {
                 (String) o[4], (String) o[5], numero(o[6]), numero(o[7]))).toList();
     }
 
-    private static long numero(Object valor) {
+    static long numero(Object valor) {
         return valor == null ? 0L : ((Number) valor).longValue();
     }
 
