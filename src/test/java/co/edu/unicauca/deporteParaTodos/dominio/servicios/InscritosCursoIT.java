@@ -89,7 +89,9 @@ class InscritosCursoIT {
         asistencia("p2", c1);
         long c2 = clase(1, "2021-06-09");
         asistencia("p1", c2);
-        // p3 (grupo 2) no tiene clases/asistencias este mes.
+        // Grupo 2: dos clases propias; p3 asiste a ambas. Las clases del grupo 2 no cuentan para las personas del grupo 1 y viceversa.
+        asistencia("p3", clase(2, "2021-06-08"));
+        asistencia("p3", clase(2, "2021-06-10"));
     }
 
     // ── Cifras exactas ────────────────────────────────────────────────────────
@@ -103,26 +105,29 @@ class InscritosCursoIT {
                 .andExpect(jsonPath("$.curso.publico").value("MIXTO"))
                 .andExpect(jsonPath("$.grupos.length()").value(2))
                 .andExpect(jsonPath("$.grupos[0].grpIterable").value(1))
-                .andExpect(jsonPath("$.grupos[0].nombre").value("Grupo 1"))
+                .andExpect(jsonPath("$.grupos[0].nombre").value("Grupo A"))
                 .andExpect(jsonPath("$.grupos[0].horario").value("Lunes y miércoles 4:00 p.\u00A0m."))
                 .andExpect(jsonPath("$.grupos[1].grpIterable").value(2))
+                .andExpect(jsonPath("$.grupos[1].nombre").value("Grupo B"))
                 .andExpect(jsonPath("$.grupos[1].horario").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.resumen.inscritos").value(3))
                 .andExpect(jsonPath("$.resumen.hombres").value(2))
                 .andExpect(jsonPath("$.resumen.mujeres").value(1))
-                .andExpect(jsonPath("$.resumen.atenciones").value(3))
+                .andExpect(jsonPath("$.resumen.atenciones").value(5))
                 .andExpect(jsonPath("$.personas.length()").value(3))
                 // orden por nombreCompleto sin distinguir mayusculas/tildes: Ana, Beto, Zoe
                 .andExpect(jsonPath("$.personas[0].nombreCompleto").value("Ana Ficticia"))
                 .andExpect(jsonPath("$.personas[0].programa").value(programa1))
                 .andExpect(jsonPath("$.personas[0].vinculo").value("Estudiante"))
-                .andExpect(jsonPath("$.personas[0].grupo").value("Grupo 1"))
+                .andExpect(jsonPath("$.personas[0].grupo").value("Grupo A"))
                 .andExpect(jsonPath("$.personas[0].atenciones").value(1))
                 .andExpect(jsonPath("$.personas[1].nombreCompleto").value("Beto Ficticio"))
                 .andExpect(jsonPath("$.personas[1].programa").value(org.hamcrest.Matchers.nullValue()))
-                .andExpect(jsonPath("$.personas[1].atenciones").value(0))
+                .andExpect(jsonPath("$.personas[1].grupo").value("Grupo B"))
+                .andExpect(jsonPath("$.personas[1].atenciones").value(2))
                 .andExpect(jsonPath("$.personas[2].nombreCompleto").value("Zoe Ficticia"))
                 .andExpect(jsonPath("$.personas[2].programa").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.personas[2].grupo").value("Grupo A"))
                 .andExpect(jsonPath("$.personas[2].atenciones").value(2));
     }
 
@@ -131,10 +136,23 @@ class InscritosCursoIT {
         consultar("&grpAnio=" + ANIO + "&grpIterable=2")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.resumen.inscritos").value(1))
-                .andExpect(jsonPath("$.resumen.atenciones").value(0))
+                .andExpect(jsonPath("$.resumen.atenciones").value(2))
                 .andExpect(jsonPath("$.personas.length()").value(1))
                 .andExpect(jsonPath("$.personas[0].nombreCompleto").value("Beto Ficticio"))
+                .andExpect(jsonPath("$.personas[0].grupo").value("Grupo B"))
+                .andExpect(jsonPath("$.personas[0].atenciones").value(2))
                 .andExpect(jsonPath("$.personas[0].vinculo").value("Docente"));
+    }
+
+    @Test
+    void filtroPorGrupo1_noMezclaLasAtencionesDelGrupo2() throws Exception {
+        consultar("&grpAnio=" + ANIO + "&grpIterable=1")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resumen.inscritos").value(2))
+                .andExpect(jsonPath("$.resumen.atenciones").value(3))
+                .andExpect(jsonPath("$.personas.length()").value(2))
+                .andExpect(jsonPath("$.personas[0].grupo").value("Grupo A"))
+                .andExpect(jsonPath("$.personas[1].grupo").value("Grupo A"));
     }
 
     @Test
