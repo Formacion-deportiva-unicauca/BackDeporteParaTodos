@@ -59,7 +59,7 @@ class ReporteRolAuthorizationTest {
     @Test
     void mensual_conRolAlumno_retorna403_ySinTocarElServicio() throws Exception {
         mensualComo("Alumno", 403);
-        verify(servicio, never()).mensual(anyInt(), anyInt(), any(), any(), any(), any(), any(), any(), anyBoolean());
+        verify(servicio, never()).mensual(anyInt(), anyInt(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any(), any());
     }
 
     @Test
@@ -79,8 +79,8 @@ class ReporteRolAuthorizationTest {
 
     @Test
     void mensual_conRolCoordinador_retorna200ConElReporte() throws Exception {
-        when(servicio.mensual(anyInt(), anyInt(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), anyBoolean()))
-                .thenReturn(new ReporteMensual(2026, 10, null, List.of(), null, List.of(), null));
+        when(servicio.mensual(anyInt(), anyInt(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), anyBoolean(), isNull(), isNull(), isNull()))
+                .thenReturn(new ReporteMensual(2026, 10, null, List.of(), null, List.of(), null, List.of(), null));
 
         mockMvc.perform(get("/api/v2/reportes/mensual").param("anio", "2026").param("mes", "10")
                 .header("Authorization", "Bearer " + token("Coordinador")))
@@ -89,7 +89,8 @@ class ReporteRolAuthorizationTest {
 
     @Test
     void opciones_soloElCoordinador() throws Exception {
-        when(servicio.opciones()).thenReturn(new OpcionesReporte("2026-10", "2026-11", List.of(), List.of(), List.of(), List.of(), List.of()));
+        when(servicio.opciones(isNull(), isNull(), isNull(), isNull()))
+                .thenReturn(new OpcionesReporte("2026-10", "2026-11", List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
         for (String rol : List.of("Alumno", "Instructor", "Administrador")) {
             mockMvc.perform(get("/api/v2/reportes/mensual/opciones").header("Authorization", "Bearer " + token(rol)))
                     .andExpect(status().isForbidden());
@@ -100,14 +101,16 @@ class ReporteRolAuthorizationTest {
 
     @Test
     void mensual_pasaTodosLosFiltrosAlServicio() throws Exception {
-        when(servicio.mensual(anyInt(), anyInt(), any(), any(), any(), any(), any(), any(), anyBoolean()))
-                .thenReturn(new ReporteMensual(2026, 10, null, List.of(), null, List.of(), null));
+        when(servicio.mensual(anyInt(), anyInt(), any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any(), any()))
+                .thenReturn(new ReporteMensual(2026, 10, null, List.of(), null, List.of(), null, List.of(), null));
 
         mockMvc.perform(get("/api/v2/reportes/mensual").param("anio", "2026").param("mes", "10").param("disciplina", "Voleibol")
                 .param("modalidad", "Semillero").param("publico", "MIXTO").param("vinculo", "Docente,Contratista").param("genero", "F")
-                .param("facultad", "Ingenieria").param("agruparFuncionarios", "true")
+                .param("facultad", "Ingenieria").param("agruparFuncionarios", "true").param("categoria", "Recreativo")
+                .param("curso", "Natacion").param("programa", "Ingenieria de Sistemas")
                 .header("Authorization", "Bearer " + token("Coordinador"))).andExpect(status().isOk());
 
-        verify(servicio).mensual(2026, 10, "Voleibol", "Semillero", "MIXTO", List.of("Docente", "Contratista"), "F", "Ingenieria", true);
+        verify(servicio).mensual(2026, 10, "Voleibol", "Semillero", "MIXTO", List.of("Docente", "Contratista"), "F", "Ingenieria", true,
+                "Recreativo", "Natacion", "Ingenieria de Sistemas");
     }
 }

@@ -50,8 +50,9 @@ public class ResumenReporteServicio implements IResumenReporteServicio {
 
     @Override
     public ResumenDeporteInstructor resumenDeporteInstructor(int anio, int mes, String disciplina, String modalidad, String publico,
-            String genero, String facultad) {
-        ConsultaReporte consulta = ReporteServicio.prepararConsulta(anio, mes, disciplina, modalidad, publico, null, genero, facultad, clock);
+            String genero, String facultad, String categoriaCurso, String curso, String programa) {
+        ConsultaReporte consulta = ReporteServicio.prepararConsulta(anio, mes, disciplina, modalidad, publico, null, genero, facultad,
+                categoriaCurso, curso, programa, clock);
 
         Map<ClaveFila, Acumulado> acumulados = new LinkedHashMap<>();
         for (FilaCrudaResumen f : gateway.inscritos(consulta)) {
@@ -79,7 +80,8 @@ public class ResumenReporteServicio implements IResumenReporteServicio {
         List<Fila> filas = ordenables.stream().map(FilaOrdenable::fila).toList();
 
         Filtros filtros = new Filtros(consulta.disciplina(), consulta.modalidad() == null ? null : ReporteServicio.normalizarModalidad(consulta.modalidad()),
-                consulta.publico(), consulta.vinculos(), consulta.genero(), consulta.facultad(), false);
+                consulta.publico(), consulta.vinculos(), consulta.genero(), consulta.facultad(), false, consulta.categoriaCurso(),
+                consulta.curso(), consulta.programa());
         return new ResumenDeporteInstructor(anio, mes, filtros, filas, subtotales(filas), totales(filas),
                 new Calidad(gateway.clasesDeOtroInstructor(consulta)), NO_DISPONIBLE);
     }

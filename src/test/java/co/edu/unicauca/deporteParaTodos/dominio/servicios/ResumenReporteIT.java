@@ -68,6 +68,7 @@ class ResumenReporteIT {
     private String cursoB;
     private String idI1;
     private String idI2;
+    private String programa1;
 
     @BeforeAll
     void sembrar() {
@@ -105,6 +106,13 @@ class ResumenReporteIT {
         inscripcion("p5", cursoB, 1);
         inscripcion("p1", cursoB, 2);
         inscripcion("p2", cursoB, 2);
+
+        programa1 = "ResIT-Prog-" + s;
+        jdbc.update("INSERT INTO tbl_programa (META_ELIMINADO, PRG_NOMBRE) VALUES (0, ?)", programa1);
+        for (String p : new String[] {"p1", "p2"}) {
+            jdbc.update("INSERT INTO tbl_intermedia_alumno_programa (META_ELIMINADO, PERF_ID, PRG_NOMBRE) VALUES (0, ?, ?)",
+                    "res-it-" + s + "-" + p, programa1);
+        }
 
         long a1c1 = clase(cursoA, 1, "2018-05-04", idI2);    // la dicta I2, pero el grupo es de I1
         asistencia("p1", a1c1, "PRESENTE");
@@ -244,6 +252,35 @@ class ResumenReporteIT {
         mockMvc.perform(get(RUTA + "?anio=2018&mes=5")).andExpect(status().isUnauthorized());
         mockMvc.perform(get(RUTA + "?anio=2018&mes=13").header("Authorization", "Bearer " + jwt("Coordinador")))
                 .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void filtroCursoPuntual_categoriaYCurso_narrowAInstructorDeEseCurso() throws Exception {
+        // Solo I1 dicta cursoA (I2 solo dicta cursoB): el filtro deja un unico curso ofertado (los dos grupos de A son del mismo curso).
+        consultar("&categoria=" + categoria + "&curso=" + cursoA)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.filas.length()").value(1))
+                .andExpect(jsonPath("$.filas[0].instructor").value("Instructor Ficticio Uno"))
+                .andExpect(jsonPath("$.filas[0].cursosOfertados").value(1))
+                .andExpect(jsonPath("$.filtros.categoriaCurso").value(categoria))
+                .andExpect(jsonPath("$.filtros.curso").value(cursoA));
+    }
+
+    @Test
+    void filtroCursoPuntual_soloUnoDeCategoriaOCurso_esInvalido() throws Exception {
+        mockMvc.perform(get(RUTA).param("anio", "2018").param("mes", "5").param("categoria", categoria)
+                .header("Authorization", "Bearer " + jwt("Coordinador"))).andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(get(RUTA).param("anio", "2018").param("mes", "5").param("curso", cursoA)
+                .header("Authorization", "Bearer " + jwt("Coordinador"))).andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void filtroPrograma_reduceLasPersonasPeroNoLaOferta() throws Exception {
+        // p1 y p2 solamente (p3,p4,p5 quedan fuera); la oferta de cursos no depende de la persona.
+        consultar("&programa=" + java.net.URLEncoder.encode(programa1, java.nio.charset.StandardCharsets.UTF_8))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totales.inscritos.total").value(5))
+                .andExpect(jsonPath("$.totales.atenciones.total").value(6))
+                .andExpect(jsonPath("$.filas.length()").value(2));
     }
 
     @Test

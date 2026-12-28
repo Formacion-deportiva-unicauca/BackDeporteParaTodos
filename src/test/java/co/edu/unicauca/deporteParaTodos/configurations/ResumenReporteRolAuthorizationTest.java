@@ -61,7 +61,7 @@ class ResumenReporteRolAuthorizationTest {
             mockMvc.perform(get(RUTA).param("anio", "2026").param("mes", "10").header("Authorization", "Bearer " + token(rol)))
                     .andExpect(status().isForbidden());
         }
-        verify(servicio, never()).resumenDeporteInstructor(anyInt(), anyInt(), any(), any(), any(), any(), any());
+        verify(servicio, never()).resumenDeporteInstructor(anyInt(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -71,15 +71,19 @@ class ResumenReporteRolAuthorizationTest {
 
     @Test
     void conRolCoordinador_retorna200_yPasaLosFiltrosAlServicio() throws Exception {
-        when(servicio.resumenDeporteInstructor(anyInt(), anyInt(), isNull(), isNull(), isNull(), isNull(), isNull())).thenReturn(vacio());
-        when(servicio.resumenDeporteInstructor(2026, 10, "Voleibol", "Semillero", "MIXTO", "F", "Ingenieria")).thenReturn(vacio());
+        when(servicio.resumenDeporteInstructor(anyInt(), anyInt(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull()))
+                .thenReturn(vacio());
+        when(servicio.resumenDeporteInstructor(2026, 10, "Voleibol", "Semillero", "MIXTO", "F", "Ingenieria", "Recreativo", "Natacion",
+                "Ingenieria de Sistemas")).thenReturn(vacio());
 
         mockMvc.perform(get(RUTA).param("anio", "2026").param("mes", "10").header("Authorization", "Bearer " + token("Coordinador")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.anio").value(2026)).andExpect(jsonPath("$.filas.length()").value(0));
 
         mockMvc.perform(get(RUTA).param("anio", "2026").param("mes", "10").param("disciplina", "Voleibol").param("modalidad", "Semillero")
-                .param("publico", "MIXTO").param("genero", "F").param("facultad", "Ingenieria")
+                .param("publico", "MIXTO").param("genero", "F").param("facultad", "Ingenieria").param("categoria", "Recreativo")
+                .param("curso", "Natacion").param("programa", "Ingenieria de Sistemas")
                 .header("Authorization", "Bearer " + token("Coordinador"))).andExpect(status().isOk());
-        verify(servicio).resumenDeporteInstructor(2026, 10, "Voleibol", "Semillero", "MIXTO", "F", "Ingenieria");
+        verify(servicio).resumenDeporteInstructor(2026, 10, "Voleibol", "Semillero", "MIXTO", "F", "Ingenieria", "Recreativo", "Natacion",
+                "Ingenieria de Sistemas");
     }
 }

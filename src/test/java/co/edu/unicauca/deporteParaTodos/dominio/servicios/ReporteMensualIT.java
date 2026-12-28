@@ -68,6 +68,10 @@ class ReporteMensualIT {
     private String cursoB;
     private String facultad1;
     private String facultad2;
+    private String categoria2;        // categoria propia de cursoC, para A1/A2/A4 (no afecta las pruebas de arriba)
+    private String cursoC;            // mismo deporte que cursoA (Futbol), categoria distinta
+    private String programa1;
+    private String programa3;
 
     @BeforeAll
     void sembrar() {
@@ -98,17 +102,33 @@ class ReporteMensualIT {
 
         jdbc.update("INSERT INTO tbl_facultad (META_ELIMINADO, FAC_NOMBRE) VALUES (0, ?)", facultad1);
         jdbc.update("INSERT INTO tbl_facultad (META_ELIMINADO, FAC_NOMBRE) VALUES (0, ?)", facultad2);
-        jdbc.update("INSERT INTO tbl_programa (META_ELIMINADO, PRG_NOMBRE, FAC_NOMBRE) VALUES (0, ?, ?)", "RepIT-Prog1-" + s, facultad1);
+        programa1 = "RepIT-Prog1-" + s;
+        jdbc.update("INSERT INTO tbl_programa (META_ELIMINADO, PRG_NOMBRE, FAC_NOMBRE) VALUES (0, ?, ?)", programa1, facultad1);
         jdbc.update("INSERT INTO tbl_programa (META_ELIMINADO, PRG_NOMBRE, FAC_NOMBRE) VALUES (0, ?, ?)", "RepIT-Prog2-" + s, facultad2);
 
-        persona("e1", "M", "Estudiante", "RepIT-Prog1-" + s);
-        persona("e2", "F", "Estudiante", "RepIT-Prog1-" + s);
+        persona("e1", "M", "Estudiante", programa1);
+        persona("e2", "F", "Estudiante", programa1);
         persona("d1", "F", "Docente", "RepIT-Prog2-" + s);
+        // E1 tambien pertenece a un segundo programa (ningun otro lo tiene): para probar que no se cuenta dos veces (A2).
+        programa3 = "RepIT-Prog3-" + s;
+        jdbc.update("INSERT INTO tbl_programa (META_ELIMINADO, PRG_NOMBRE) VALUES (0, ?)", programa3);
+        jdbc.update("INSERT INTO tbl_intermedia_alumno_programa (META_ELIMINADO, PERF_ID, PRG_NOMBRE) VALUES (0, ?, ?)",
+                "rep-it-" + s + "-e1", programa3);
         persona("ad1", "M", "Administrativo", null);
         persona("c1", "M", "Contratista", null);
         persona("z", "M", "Estudiante", null);
         persona("x", "F", "Estudiante", null);
         persona("w", "M", "Estudiante", null);
+
+        // cursoC: mismo deporte que cursoA (Futbol) pero otra categoria -- no afecta ninguna prueba de arriba, que filtran
+        // por "modalidad" (= categoria). Solo aparece en pruebas que no filtran por modalidad (A1/A2/A4).
+        categoria2 = "itmod2" + s + " ";
+        cursoC = "RepIT-C-" + s;
+        jdbc.update("INSERT INTO tbl_categoria_curso (META_ELIMINADO, CAT_TITULO, CAT_DESCRIPCION) VALUES (0, ?, 'IT')", categoria2);
+        curso(cursoC, "Futbol", categoria2, "MIXTO");
+        grupo(categoria2, cursoC, 1, 0);
+        inscripcion("e2", categoria2, cursoC, 1, "INSCRITO", "2020-02-01 08:00:00", null);
+        asistencia("e2", clase(categoria2, cursoC, 1, "2020-03-04", 0, true), "PRESENTE", 0);
 
         // Inscripciones
         inscripcion("e1", categoria, cursoA, 1, "INSCRITO", "2020-02-01 08:00:00", null);
@@ -313,6 +333,102 @@ class ReporteMensualIT {
         assertFalse(json.contains("Representativa") || json.contains("itelim"));
     }
 
+    // ── Filtro por curso puntual (A1) ────────────────────────────────────────
+
+    @Test
+    void filtroCursoPuntual_categoriaYCurso_traeSoloEseCurso() throws Exception {
+        conCursoPuntual(categoria, cursoA)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.filas.length()").value(1))
+                .andExpect(jsonPath("$.filas[0].curso").value(cursoA))
+                .andExpect(jsonPath("$.filtros.categoriaCurso").value(categoria.trim()))
+                .andExpect(jsonPath("$.filtros.curso").value(cursoA));
+    }
+
+    @Test
+    void filtroCursoPuntual_queNoExiste_daResultadoVacio_200() throws Exception {
+        conCursoPuntual(categoria, "curso-inexistente-" + s)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.filas.length()").value(0));
+    }
+
+    @Test
+    void filtroCursoPuntual_soloUnoDeCategoriaOCurso_esInvalido() throws Exception {
+        conParametro("categoria", categoria).andExpect(status().isUnprocessableEntity());
+        conParametro("curso", cursoA).andExpect(status().isUnprocessableEntity());
+    }
+
+    // ── Filtro por programa (A2) ──────────────────────────────────────────────
+
+    @Test
+    void filtroPrograma_esEquivalenteAlFiltroDeFacultadDeEsasPersonas() throws Exception {
+        // E1 y E2 (unicas personas de programa1 en el curso A/B de esta corrida) dan el mismo resultado que facultad1.
+        consultar("&programa=" + java.net.URLEncoder.encode(programa1, java.nio.charset.StandardCharsets.UTF_8))
+                .andExpect(jsonPath("$.totales.atencionesTotal").value(5)).andExpect(jsonPath("$.totales.inscritosTotal").value(3));
+    }
+
+    @Test
+    void filtroPrograma_personaConDosProgramas_cuentaUnaVezNoDosVeces() throws Exception {
+        // programa3 es solo de E1 (que ademas tiene programa1): si el filtro duplicara por EXISTS mal hecho, estas cifras
+        // saldrian al doble. E1 solo (sin AD1/D1): inscrito en A y B = 2; atenciones en A (x3) y B (x1) = 4.
+        consultar("&programa=" + java.net.URLEncoder.encode(programa3, java.nio.charset.StandardCharsets.UTF_8))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totales.inscritosTotal").value(2))
+                .andExpect(jsonPath("$.totales.atencionesTotal").value(4))
+                .andExpect(jsonPath("$.totales.personasDistintasInscritas").value(1))
+                .andExpect(jsonPath("$.totales.personasDistintasAtendidas").value(1));
+    }
+
+    // ── Detalle por deporte (A4) ─────────────────────────────────────────────
+
+    @Test
+    void detallePorDeporte_agrupaPorDeporte_conSubtotalYPersonasDistintasNoAditivo() throws Exception {
+        // Sin filtro de modalidad, pero acotado por programa1 (solo E1/E2 de esta corrida): cursoA y cursoC comparten deporte
+        // Futbol; cursoB es Natacion. E2 esta inscrita y asiste en cursoA y en cursoC (mismo deporte, dos cursos).
+        String json = mockMvc.perform(get("/api/v2/reportes/mensual").param("anio", "2020").param("mes", "3")
+                .param("programa", programa1).header("Authorization", "Bearer " + jwt("Coordinador")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        com.fasterxml.jackson.databind.JsonNode r = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+
+        com.fasterxml.jackson.databind.JsonNode futbol = null;
+        com.fasterxml.jackson.databind.JsonNode natacion = null;
+        for (com.fasterxml.jackson.databind.JsonNode d : r.get("detallePorDeporte")) {
+            if ("Futbol".equals(d.get("deporte").asText())) {
+                futbol = d;
+            } else if ("Natacion".equals(d.get("deporte").asText())) {
+                natacion = d;
+            }
+        }
+        assertTrue(futbol != null && natacion != null, "deben existir los grupos Futbol y Natacion");
+        assertEquals(2, futbol.get("cursos").size());
+        assertEquals(3, futbol.get("subtotal").get("inscritos").get("total").asLong(), "cursoA (E1+E2=2) + cursoC (E2=1)");
+        assertEquals(2, futbol.get("subtotal").get("personasDistintasInscritas").asLong(), "E1 y E2, aunque E2 este en dos cursos");
+        assertEquals(5, futbol.get("subtotal").get("atenciones").get("total").asLong(), "cursoA (E1x3+E2x1=4) + cursoC (E2x1=1)");
+        assertEquals(2, futbol.get("subtotal").get("personasDistintasAtendidas").asLong());
+
+        assertEquals(1, natacion.get("cursos").size());
+        assertEquals(1, natacion.get("subtotal").get("inscritos").get("total").asLong());
+        assertEquals(1, natacion.get("subtotal").get("personasDistintasInscritas").asLong());
+
+        com.fasterxml.jackson.databind.JsonNode totalGeneral = r.get("totalGeneral");
+        assertEquals(4, totalGeneral.get("inscritos").get("total").asLong(), "3 (Futbol) + 1 (Natacion)");
+        assertEquals(6, totalGeneral.get("atenciones").get("total").asLong(), "5 (Futbol) + 1 (Natacion)");
+        assertEquals(2, totalGeneral.get("personasDistintasInscritas").asLong(), "E1 y E2: no es la suma de los subtotales (2+1)");
+        assertEquals(2, totalGeneral.get("personasDistintasAtendidas").asLong());
+    }
+
+    @Test
+    void detallePorDeporte_sinDato_siempreEnCero_porqueElEsquemaNoAdmiteOtroSexo() throws Exception {
+        // tbl_perfil.PERF_SEXO es NOT NULL con CHECK IN ('M','F') (V1__esquema_base.sql): sinDato nunca puede ser > 0 en la
+        // practica; el calculo (probado a nivel unitario con datos simulados) queda listo por si el esquema cambia algun dia.
+        conCursoPuntual(categoria2, cursoC)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.detallePorDeporte.length()").value(1))
+                .andExpect(jsonPath("$.detallePorDeporte[0].deporte").value("Futbol"))
+                .andExpect(jsonPath("$.detallePorDeporte[0].cursos[0].inscritos.mujeres").value(1))
+                .andExpect(jsonPath("$.detallePorDeporte[0].cursos[0].inscritos.sinDato").value(0))
+                .andExpect(jsonPath("$.detallePorDeporte[0].cursos[0].inscritos.total").value(1))
+                .andExpect(jsonPath("$.totalGeneral.inscritos.sinDato").value(0))
+                .andExpect(jsonPath("$.totalGeneral.atenciones.sinDato").value(0));
+    }
+
     @Test
     void opciones_primerMesConDatos_modalidadesNormalizadas_yFacultades() throws Exception {
         String json = mockMvc.perform(get("/api/v2/reportes/mensual/opciones").header("Authorization", "Bearer " + jwt("Coordinador")))
@@ -381,6 +497,15 @@ class ReporteMensualIT {
     private ResultActions consulta(String extra) throws Exception {
         String base = extra.contains("anio=") ? "/api/v2/reportes/mensual?" + extra.substring(1) : "/api/v2/reportes/mensual?anio=2020&mes=3" + extra;
         return mockMvc.perform(get(base).header("Authorization", "Bearer " + jwt("Coordinador")));
+    }
+
+    /**
+     * Marzo de 2020 filtrado por un curso puntual (categoria+curso), via .param(): a diferencia de un URI crudo (get(String)),
+     * .param() envia el valor tal cual (con espacios incluidos) sin depender de como MockMvc decodifique la URL.
+     */
+    private ResultActions conCursoPuntual(String categoriaCurso, String curso) throws Exception {
+        return mockMvc.perform(get("/api/v2/reportes/mensual").param("anio", "2020").param("mes", "3")
+                .param("categoria", categoriaCurso).param("curso", curso).header("Authorization", "Bearer " + jwt("Coordinador")));
     }
 
     private void curso(String nombre, String deporte, String cat, String publico) {
