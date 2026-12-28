@@ -120,7 +120,7 @@ class InscritosCursoServicioTest {
         assertEquals("Ana", r.personas().get(0).nombreCompleto());
         assertNull(r.personas().get(0).programa());
         assertEquals("Prog1", r.personas().get(1).programa());
-        assertEquals("Grupo 1", r.personas().get(0).grupo());
+        assertEquals("Grupo A", r.personas().get(0).grupo());
     }
 
     @Test
@@ -154,10 +154,10 @@ class InscritosCursoServicioTest {
         InscritosCurso r = servicio.inscritos("Recreativo", "Natacion", 2026, 10, null, null);
 
         assertEquals(2, r.grupos().size());
-        assertEquals("Grupo 1", r.grupos().get(0).nombre());
+        assertEquals("Grupo A", r.grupos().get(0).nombre());
         // Locale "es" de Java separa "p." y "m." con un espacio de no separacion (U+00A0), no un espacio comun.
         assertEquals("Lunes y miércoles 4:00 p.\u00A0m.", r.grupos().get(0).horario());
-        assertEquals("Grupo 2", r.grupos().get(1).nombre());
+        assertEquals("Grupo B", r.grupos().get(1).nombre());
         assertNull(r.grupos().get(1).horario(), "sin filas de horario, el grupo queda sin horario (null)");
     }
 

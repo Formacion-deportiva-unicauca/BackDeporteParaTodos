@@ -17,6 +17,7 @@ import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IHorari
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IInscritosCursoGateway;
 import co.edu.unicauca.deporteParaTodos.dominio.excepciones.DatosInvalidosExcepcion;
 import co.edu.unicauca.deporteParaTodos.dominio.excepciones.NoExisteExcepcion;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.CruceHorarios;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.CursoConActividad;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaPersonaInscrita;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.Grupo;
@@ -74,7 +75,7 @@ public class InscritosCursoServicio implements IInscritosCursoServicio {
         }
 
         List<GrupoInfo> grupos = gruposDisponibles.stream()
-                .map(g -> new GrupoInfo(g.getAnio(), g.getIterable(), "Grupo " + g.getIterable(),
+                .map(g -> new GrupoInfo(g.getAnio(), g.getIterable(), etiquetaGrupo(g.getIterable()),
                         formatearHorario(horarioGateway.listarHorariosPorGrupo(datosCurso.categoria(), datosCurso.curso(), g.getAnio(), g.getIterable()))))
                 .toList();
 
@@ -83,7 +84,7 @@ public class InscritosCursoServicio implements IInscritosCursoServicio {
                 grpAnio, grpIterable);
 
         List<Persona> personas = filas.stream()
-                .map(f -> new Persona(f.nombreCompleto(), f.vinculo(), f.programa(), "Grupo " + f.grpIterable(), f.atenciones()))
+                .map(f -> new Persona(f.nombreCompleto(), f.vinculo(), f.programa(), etiquetaGrupo(f.grpIterable()), f.atenciones()))
                 .toList();
         long hombres = filas.stream().filter(f -> "M".equals(f.sexo())).count();
         long mujeres = filas.stream().filter(f -> "F".equals(f.sexo())).count();
@@ -94,6 +95,11 @@ public class InscritosCursoServicio implements IInscritosCursoServicio {
         CursoInfo cursoInfo = new CursoInfo(datosCurso.categoria(), datosCurso.curso(), deporte, datosCurso.publico());
 
         return new InscritosCurso(cursoInfo, grupos, resumen, personas);
+    }
+
+    /** Misma etiqueta que ve el usuario en el resto de la aplicacion: el iterable 1 se llama "Grupo A", el 2 "Grupo B", etc. */
+    private static String etiquetaGrupo(long iterable) {
+        return "Grupo " + CruceHorarios.letraDeIterable((int) iterable);
     }
 
     private CursoConActividad resolverCursoOFallar(String categoria, String curso) {
