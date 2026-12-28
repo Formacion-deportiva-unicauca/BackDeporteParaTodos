@@ -72,6 +72,10 @@ class ReporteMensualIT {
     private String cursoC;            // mismo deporte que cursoA (Futbol), categoria distinta
     private String programa1;
     private String programa3;
+    private String modalidadV;        // categoria propia de cursoV/cursoW (inscritos por vinculo)
+    private String cursoV;            // las cuatro vinculaciones
+    private String cursoW;            // solo estudiantes; mismo deporte que cursoV
+    private String programaV;
 
     @BeforeAll
     void sembrar() {
@@ -172,6 +176,32 @@ class ReporteMensualIT {
         asistencia("e1", clase("Representativa institucional", cursoIgnorado, 1, "2020-03-05", 0, true), "PRESENTE", 0);
         // Curso B
         asistencia("e1", clase(categoria, cursoB, 1, "2020-03-03", 0, true), "PRESENTE", 0);
+        sembrarVinculos();
+    }
+
+    /** Curso con las cuatro vinculaciones y otro del mismo deporte con solo estudiantes (una persona esta en ambos). */
+    private void sembrarVinculos() {
+        String categoriaV = "itvin" + s + " ";
+        modalidadV = "Itvin" + s;
+        cursoV = "RepIT-V-" + s;
+        cursoW = "RepIT-W-" + s;
+        programaV = "RepIT-ProgV-" + s;
+        jdbc.update("INSERT INTO tbl_categoria_curso (META_ELIMINADO, CAT_TITULO, CAT_DESCRIPCION) VALUES (0, ?, 'IT')", categoriaV);
+        jdbc.update("INSERT INTO tbl_programa (META_ELIMINADO, PRG_NOMBRE, FAC_NOMBRE) VALUES (0, ?, ?)", programaV, facultad1);
+        curso(cursoV, "Voleibol", categoriaV, "MIXTO");
+        curso(cursoW, "Voleibol", categoriaV, "MIXTO");
+        grupo(categoriaV, cursoV, 1, 0);
+        grupo(categoriaV, cursoW, 1, 0);
+        persona("v1", "F", "Estudiante", programaV);
+        persona("v2", "M", "Docente", null);
+        persona("v3", "M", "Administrativo", null);
+        persona("v4", "F", "Contratista", null);
+        persona("v5", "M", "Estudiante", programaV);
+        for (String p : new String[] {"v1", "v2", "v3", "v4"}) {
+            inscripcion(p, categoriaV, cursoV, 1, "INSCRITO", "2020-02-01 08:00:00", null);
+        }
+        inscripcion("v1", categoriaV, cursoW, 1, "INSCRITO", "2020-02-01 08:00:00", null);
+        inscripcion("v5", categoriaV, cursoW, 1, "INSCRITO", "2020-02-01 08:00:00", null);
     }
 
     // ── Cifras exactas ────────────────────────────────────────────────────────
@@ -412,6 +442,108 @@ class ReporteMensualIT {
         assertEquals(6, totalGeneral.get("atenciones").get("total").asLong(), "5 (Futbol) + 1 (Natacion)");
         assertEquals(2, totalGeneral.get("personasDistintasInscritas").asLong(), "E1 y E2: no es la suma de los subtotales (2+1)");
         assertEquals(2, totalGeneral.get("personasDistintasAtendidas").asLong());
+    }
+
+    // ── Inscritos por vinculo en detallePorDeporte ───────────────────────────
+
+    private com.fasterxml.jackson.databind.JsonNode leer(ResultActions r) throws Exception {
+        return new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree(r.andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /** Devuelve "Estudiante=2,Docente=1,..." en el orden en que viene, para comparar contenido y orden de una vez. */
+    private static String vinculos(com.fasterxml.jackson.databind.JsonNode lista) {
+        StringBuilder sb = new StringBuilder();
+        for (com.fasterxml.jackson.databind.JsonNode v : lista) {
+            sb.append(sb.length() == 0 ? "" : ",").append(v.get("vinculo").asText()).append("=").append(v.get("inscritos").asLong());
+        }
+        return sb.toString();
+    }
+
+    private static long suma(com.fasterxml.jackson.databind.JsonNode lista) {
+        long t = 0;
+        for (com.fasterxml.jackson.databind.JsonNode v : lista) {
+            t += v.get("inscritos").asLong();
+        }
+        return t;
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode cursoDe(com.fasterxml.jackson.databind.JsonNode r, String curso) {
+        for (com.fasterxml.jackson.databind.JsonNode d : r.get("detallePorDeporte")) {
+            for (com.fasterxml.jackson.databind.JsonNode c : d.get("cursos")) {
+                if (curso.equals(c.get("curso").asText())) {
+                    return c;
+                }
+            }
+        }
+        throw new AssertionError("no esta el curso " + curso);
+    }
+
+    /** En cada fila, subtotal y total general, la suma de inscritosPorVinculo es inscritos.total. */
+    private static void verificarQueSumaElTotal(com.fasterxml.jackson.databind.JsonNode r) {
+        for (com.fasterxml.jackson.databind.JsonNode d : r.get("detallePorDeporte")) {
+            for (com.fasterxml.jackson.databind.JsonNode c : d.get("cursos")) {
+                assertEquals(c.get("inscritos").get("total").asLong(), suma(c.get("inscritosPorVinculo")), c.get("curso").asText());
+            }
+            assertEquals(d.get("subtotal").get("inscritos").get("total").asLong(), suma(d.get("subtotal").get("inscritosPorVinculo")));
+        }
+        assertEquals(r.get("totalGeneral").get("inscritos").get("total").asLong(), suma(r.get("totalGeneral").get("inscritosPorVinculo")));
+    }
+
+    @Test
+    void inscritosPorVinculo_cursoConLosCuatroVinculos_yCursoConUnSoloVinculo_conCerosEnLosDemas() throws Exception {
+        com.fasterxml.jackson.databind.JsonNode r = leer(consulta("&modalidad=" + modalidadV));
+        assertEquals("Estudiante=1,Docente=1,Administrativo=1,Contratista=1", vinculos(cursoDe(r, cursoV).get("inscritosPorVinculo")));
+        assertEquals("Estudiante=2,Docente=0,Administrativo=0,Contratista=0", vinculos(cursoDe(r, cursoW).get("inscritosPorVinculo")));
+        verificarQueSumaElTotal(r);
+    }
+
+    @Test
+    void inscritosPorVinculo_subtotalEsLaSumaDeLasFilas_conUnaPersonaEnDosCursosDelMismoDeporte() throws Exception {
+        com.fasterxml.jackson.databind.JsonNode r = leer(consulta("&modalidad=" + modalidadV));
+        com.fasterxml.jackson.databind.JsonNode voleibol = r.get("detallePorDeporte").get(0);
+        assertEquals("Voleibol", voleibol.get("deporte").asText());
+        // v1 (Estudiante) esta en los dos cursos y cuenta en cada uno: 1+2 estudiantes.
+        assertEquals("Estudiante=3,Docente=1,Administrativo=1,Contratista=1", vinculos(voleibol.get("subtotal").get("inscritosPorVinculo")));
+        assertEquals(6, voleibol.get("subtotal").get("inscritos").get("total").asLong());
+        assertEquals(5, voleibol.get("subtotal").get("personasDistintasInscritas").asLong(), "pero son 5 personas distintas");
+        assertEquals("Estudiante=3,Docente=1,Administrativo=1,Contratista=1", vinculos(r.get("totalGeneral").get("inscritosPorVinculo")));
+        verificarQueSumaElTotal(r);
+    }
+
+    @Test
+    void inscritosPorVinculo_agruparFuncionarios_dejaEstudianteYFuncionarios() throws Exception {
+        com.fasterxml.jackson.databind.JsonNode r = leer(consulta("&modalidad=" + modalidadV + "&agruparFuncionarios=true"));
+        assertEquals("Estudiante=1,Funcionarios=3", vinculos(cursoDe(r, cursoV).get("inscritosPorVinculo")));
+        assertEquals("Estudiante=2,Funcionarios=0", vinculos(cursoDe(r, cursoW).get("inscritosPorVinculo")));
+        assertEquals("Estudiante=3,Funcionarios=3", vinculos(r.get("detallePorDeporte").get(0).get("subtotal").get("inscritosPorVinculo")));
+        assertEquals("Estudiante=3,Funcionarios=3", vinculos(r.get("totalGeneral").get("inscritosPorVinculo")));
+        verificarQueSumaElTotal(r);
+    }
+
+    @Test
+    void inscritosPorVinculo_conFiltroVinculoYGenero_siguenFuncionandoYSiguenSumandoElTotal() throws Exception {
+        // Docente + Administrativo, solo hombres: v2 y v3 en cursoV. Las columnas siguen siendo las cuatro.
+        com.fasterxml.jackson.databind.JsonNode r = leer(consulta("&modalidad=" + modalidadV + "&vinculo=Docente&vinculo=Administrativo&genero=M"));
+        assertEquals("Estudiante=0,Docente=1,Administrativo=1,Contratista=0", vinculos(cursoDe(r, cursoV).get("inscritosPorVinculo")));
+        assertEquals(1, r.get("detallePorDeporte").size());
+        assertEquals(1, r.get("detallePorDeporte").get(0).get("cursos").size(), "cursoW no tiene docentes ni administrativos");
+        assertEquals(2, r.get("totalGeneral").get("inscritos").get("total").asLong());
+        verificarQueSumaElTotal(r);
+    }
+
+    @Test
+    void inscritosPorVinculo_conFiltroDeProgramaYFacultad_soloLosEstudiantesDeEsePrograma() throws Exception {
+        com.fasterxml.jackson.databind.JsonNode r = leer(consulta("&modalidad=" + modalidadV + "&programa=" + programaV));
+        assertEquals("Estudiante=1,Docente=0,Administrativo=0,Contratista=0", vinculos(cursoDe(r, cursoV).get("inscritosPorVinculo")));
+        assertEquals("Estudiante=2,Docente=0,Administrativo=0,Contratista=0", vinculos(cursoDe(r, cursoW).get("inscritosPorVinculo")));
+        verificarQueSumaElTotal(r);
+        com.fasterxml.jackson.databind.JsonNode porFacultad = leer(consulta("&modalidad=" + modalidadV + "&facultad="
+                + java.net.URLEncoder.encode(facultad1, java.nio.charset.StandardCharsets.UTF_8) + "&genero=F"));
+        assertEquals("Estudiante=1,Docente=0,Administrativo=0,Contratista=0", vinculos(cursoDe(porFacultad, cursoV).get("inscritosPorVinculo")));
+        assertEquals(2, porFacultad.get("totalGeneral").get("inscritos").get("total").asLong(), "v1 esta inscrita en los dos cursos");
+        assertEquals("Estudiante=1,Docente=0,Administrativo=0,Contratista=0", vinculos(cursoDe(porFacultad, cursoW).get("inscritosPorVinculo")));
+        verificarQueSumaElTotal(porFacultad);
     }
 
     @Test
