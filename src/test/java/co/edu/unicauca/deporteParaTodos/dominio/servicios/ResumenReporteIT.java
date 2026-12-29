@@ -48,6 +48,11 @@ import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
  *   Fila I1: inscritos 4H+2M=6, atenciones 4H+2M=6, asistentes (P1,P4 | P2,P3) 2H+2M=4.
  *   Fila I2: inscritos 1H+1M=2, atenciones 1H+1M=2, asistentes 1H+1M=2 (P1 cuenta otra vez, ahora con I2).
  *   Subtotal del deporte: 3 cursos, asistentes 3H+3M=6 (suma de filas). Clases de otro instructor: 1.
+ *
+ *   Ademas, en un SEGUNDO deporte (deporteB), I1 tambien dicta el curso C con una sola fila: P1 vuelve a asistir (unica persona).
+ *   Fila (deporteB, I1): 1 curso, inscritos 1H, atenciones 1H, asistentes 1H (P1).
+ *   porInstructor de I1 (ambos deportes): cursosOfertados 2+1=3, inscritos 7 (5H+2M), atenciones 7 (5H+2M), pero asistentes = 4
+ *   (P1,P2,P3,P4 — P1 NO se cuenta dos veces), mientras que la suma por deporte de I1 SI la cuenta dos veces (4+1=5).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @AutoConfigureMockMvc
@@ -63,9 +68,11 @@ class ResumenReporteIT {
 
     private String s;
     private String deporte;
+    private String deporteB;
     private String categoria;
     private String cursoA;
     private String cursoB;
+    private String cursoC;
     private String idI1;
     private String idI2;
     private String programa1;
@@ -74,16 +81,20 @@ class ResumenReporteIT {
     void sembrar() {
         s = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         deporte = "ResIT-Dep-" + s;
+        deporteB = "ResIT-DepB-" + s;
         categoria = "resit" + s;
         cursoA = "ResIT-A-" + s;
         cursoB = "ResIT-B-" + s;
+        cursoC = "ResIT-C-" + s;
         idI1 = "res-it-" + s + "-i1";
         idI2 = "res-it-" + s + "-i2";
 
         jdbc.update("INSERT INTO tbl_deporte (META_ELIMINADO, DEPT_NOMBRE) VALUES (0, ?)", deporte);
+        jdbc.update("INSERT INTO tbl_deporte (META_ELIMINADO, DEPT_NOMBRE) VALUES (0, ?)", deporteB);
         jdbc.update("INSERT INTO tbl_categoria_curso (META_ELIMINADO, CAT_TITULO, CAT_DESCRIPCION) VALUES (0, ?, 'IT')", categoria);
-        curso(cursoA);
-        curso(cursoB);
+        curso(cursoA, deporte);
+        curso(cursoB, deporte);
+        curso(cursoC, deporteB);
 
         instructor(idI1, "Instructor Ficticio Uno");
         instructor(idI2, "Instructor Ficticio Dos");
@@ -91,6 +102,7 @@ class ResumenReporteIT {
         grupo(cursoA, 2, idI1);   // segundo grupo del mismo curso y del mismo instructor: el curso se cuenta una vez
         grupo(cursoB, 1, idI1);
         grupo(cursoB, 2, idI2);
+        grupo(cursoC, 1, idI1);   // I1 tambien dicta en un SEGUNDO deporte: porInstructor debe juntar ambos sin duplicar asistentes
 
         persona("p1", "M", "Estudiante");
         persona("p2", "F", "Estudiante");
@@ -106,6 +118,7 @@ class ResumenReporteIT {
         inscripcion("p5", cursoB, 1);
         inscripcion("p1", cursoB, 2);
         inscripcion("p2", cursoB, 2);
+        inscripcion("p1", cursoC, 1);   // P1 tambien se inscribe en el segundo deporte, con el mismo instructor I1
 
         programa1 = "ResIT-Prog-" + s;
         jdbc.update("INSERT INTO tbl_programa (META_ELIMINADO, PRG_NOMBRE) VALUES (0, ?)", programa1);
@@ -127,6 +140,8 @@ class ResumenReporteIT {
         long b2c1 = clase(cursoB, 2, "2018-05-13", idI2);
         asistencia("p1", b2c1, "PRESENTE");
         asistencia("p2", b2c1, "PRESENTE");
+        long c1c1 = clase(cursoC, 1, "2018-05-14", idI1);
+        asistencia("p1", c1c1, "PRESENTE");   // P1 asiste al segundo deporte, de nuevo con I1: no debe contarse dos veces en porInstructor
     }
 
     @Test
@@ -226,6 +241,40 @@ class ResumenReporteIT {
     }
 
     @Test
+    void porInstructor_agrupaVariosDeportesDelMismoInstructor_yDedupeAsistentes() throws Exception {
+        // Sin filtro de disciplina para ver los DOS deportes de I1 a la vez (este archivo es el unico que usa el anio 2018, asi que no
+        // hay contaminacion de otras pruebas).
+        String json = mockMvc.perform(get(RUTA + "?anio=2018&mes=5").header("Authorization", "Bearer " + jwt("Coordinador")))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        com.fasterxml.jackson.databind.JsonNode raiz = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+
+        com.fasterxml.jackson.databind.JsonNode uno = null;
+        for (com.fasterxml.jackson.databind.JsonNode i : raiz.get("porInstructor")) {
+            if (i.get("instructor").asText().equals("Instructor Ficticio Uno")) {
+                uno = i;
+            }
+        }
+        assertEquals(3, uno.get("cursosOfertados").asLong());   // 2 (deporte) + 1 (deporteB)
+        assertEquals(7, uno.get("inscritos").get("total").asLong());   // 6 + 1
+        assertEquals(7, uno.get("atenciones").get("total").asLong());   // 6 + 1
+        assertEquals(4, uno.get("asistentes").get("total").asLong());   // P1,P2,P3,P4: P1 asiste en los dos deportes pero cuenta una vez
+
+        long sumaAsistentesPorDeporte = 0;
+        java.util.Set<String> deportesDeUno = new java.util.HashSet<>();
+        for (com.fasterxml.jackson.databind.JsonNode d : uno.get("deportes")) {
+            deportesDeUno.add(d.get("deporte").asText());
+            sumaAsistentesPorDeporte += d.get("asistentes").get("total").asLong();
+        }
+        assertEquals(java.util.Set.of(deporte, deporteB), deportesDeUno);
+        assertEquals(5, sumaAsistentesPorDeporte);   // 4 + 1: la suma por deporte SI cuenta a P1 dos veces
+
+        // totalGeneralPorInstructor usa la misma semantica que totales (suma de filas, aqui las filas son por instructor): I1(4) + I2(2).
+        assertEquals(6, raiz.get("totalGeneralPorInstructor").get("asistentes").get("total").asLong());
+        // totales (el campo historico) suma por deporte+instructor y cuenta a P1 una vez por cada una de sus 3 filas.
+        assertEquals(7, raiz.get("totales").get("asistentes").get("total").asLong());
+    }
+
+    @Test
     void filtroDeGenero_afectaPersonasPeroNoLaOferta() throws Exception {
         consultar("&genero=F").andExpect(status().isOk())
                 .andExpect(jsonPath("$.filas[1].inscritos.hombres").value(0))
@@ -304,9 +353,9 @@ class ResumenReporteIT {
         return mockMvc.perform(get(RUTA + "?anio=2018&mes=5&disciplina=" + deporte + extra).header("Authorization", "Bearer " + jwt("Coordinador")));
     }
 
-    private void curso(String nombre) {
+    private void curso(String nombre, String deporteDelCurso) {
         jdbc.update("INSERT INTO tbl_curso (META_ELIMINADO, CUR_NOMBRE, DEPT_NOMBRE, CAT_TITULO, CUR_DESCRIPCION, CUR_PUBLICO) VALUES (0, ?, ?, ?, 'IT', 'MIXTO')",
-                nombre, deporte, categoria);
+                nombre, deporteDelCurso, categoria);
     }
 
     private void instructor(String id, String nombre) {

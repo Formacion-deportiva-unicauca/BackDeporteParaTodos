@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IResumenReporteGateway;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.AsistenciaInstructor;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaResumen;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.OfertaInstructor;
@@ -38,6 +39,10 @@ public class ResumenReporteGateway implements IResumenReporteGateway {
 
     private static final String SQL_INSCRITOS = COLUMNAS + "COUNT(DISTINCT i.PERF_ID) " + DESDE_INSCRIPCIONES + AGRUPAR;
     private static final String SQL_ATENCIONES = COLUMNAS + "COUNT(DISTINCT a.PERF_ID) " + DESDE_ATENCIONES + AGRUPAR;
+
+    /** Igual que SQL_ATENCIONES pero sin agrupar por deporte: la misma persona con el mismo instructor en varios deportes cuenta una vez. */
+    private static final String SQL_ASISTENTES_INSTRUCTOR = "SELECT g.PERF_ID, al.ALM_TIPO, p.PERF_SEXO, COUNT(DISTINCT a.PERF_ID) "
+            + DESDE_ATENCIONES + " GROUP BY g.PERF_ID, al.ALM_TIPO, p.PERF_SEXO";
 
     /**
      * Un grupo se ofrece en el mes si su periodo lo solapa; fechas nulas = sin limite por ese lado (misma regla que
@@ -78,6 +83,18 @@ public class ResumenReporteGateway implements IResumenReporteGateway {
         Query query = em.createNativeQuery(SQL_ATENCIONES);
         enlazarAtenciones(query, q);
         return filas(query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @SuppressWarnings("unchecked")
+    public List<AsistenciaInstructor> asistentesPorInstructor(ConsultaReporte q) {
+        Query query = em.createNativeQuery(SQL_ASISTENTES_INSTRUCTOR);
+        enlazarAtenciones(query, q);
+        List<Object[]> crudas = query.getResultList();
+        return crudas.stream()
+                .map(o -> new AsistenciaInstructor((String) o[0], (String) o[1], (String) o[2], numero(o[3])))
+                .toList();
     }
 
     @Override
