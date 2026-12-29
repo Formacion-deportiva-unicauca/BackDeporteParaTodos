@@ -52,7 +52,7 @@ class ResumenReporteRolAuthorizationTest {
     }
 
     private static ResumenDeporteInstructor vacio() {
-        return new ResumenDeporteInstructor(2026, 10, null, List.of(), List.of(), null, null, List.of());
+        return new ResumenDeporteInstructor(2026, 10, null, List.of(), List.of(), null, null, List.of(), List.of(), null);
     }
 
     @Test

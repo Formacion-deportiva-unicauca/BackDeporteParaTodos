@@ -24,11 +24,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IResumenReporteGateway;
 import co.edu.unicauca.deporteParaTodos.dominio.excepciones.DatosInvalidosExcepcion;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.AsistenciaInstructor;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaResumen;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.OfertaInstructor;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ResumenDeporteInstructor;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ResumenDeporteInstructor.Fila;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ResumenDeporteInstructor.PorInstructor;
 
 /** Datos 100% ficticios. Los identificadores de instructor son internos y nunca salen en la respuesta. */
 @ExtendWith(MockitoExtension.class)
@@ -48,7 +50,12 @@ class ResumenReporteServicioTest {
         lenient().when(gateway.inscritos(any())).thenReturn(List.of());
         lenient().when(gateway.atenciones(any())).thenReturn(List.of());
         lenient().when(gateway.cursosOfertados(any())).thenReturn(List.of());
+        lenient().when(gateway.asistentesPorInstructor(any())).thenReturn(List.of());
         lenient().when(gateway.nombresInstructores(anyCollection())).thenReturn(Map.of());
+    }
+
+    private static AsistenciaInstructor asistencia(String instructor, String vinculo, String sexo, long personas) {
+        return new AsistenciaInstructor(instructor, vinculo, sexo, personas);
     }
 
     private static FilaCrudaResumen cruda(String deporte, String instructor, String vinculo, String sexo, long total, long personas) {
@@ -259,5 +266,114 @@ class ResumenReporteServicioTest {
         assertEquals("Recreativo", c.getValue().categoriaCurso());
         assertEquals("Natacion", c.getValue().curso());
         assertEquals("Ingenieria de Sistemas", c.getValue().programa());
+    }
+
+    // ── porInstructor ────────────────────────────────────────────────────────
+
+    @Test
+    void instructorConTresDeportes_sumaCursosInscritosYAtenciones_yElDesgloseCoincideConDetallePorDeporte() {
+        when(gateway.inscritos(any())).thenReturn(List.of(
+                cruda("Voleibol", "i1", "Estudiante", "M", 2, 2), cruda("Futsal", "i1", "Estudiante", "M", 3, 3),
+                cruda("Ajedrez", "i1", "Estudiante", "F", 1, 1)));
+        when(gateway.atenciones(any())).thenReturn(List.of(
+                cruda("Voleibol", "i1", "Estudiante", "M", 4, 2), cruda("Futsal", "i1", "Estudiante", "M", 6, 3),
+                cruda("Ajedrez", "i1", "Estudiante", "F", 2, 1)));
+        when(gateway.cursosOfertados(any())).thenReturn(List.of(new OfertaInstructor("Voleibol", "i1", 1),
+                new OfertaInstructor("Futsal", "i1", 2), new OfertaInstructor("Ajedrez", "i1", 1)));
+        when(gateway.asistentesPorInstructor(any())).thenReturn(List.of(asistencia("i1", "Estudiante", "M", 5),
+                asistencia("i1", "Estudiante", "F", 1)));
+        when(gateway.nombresInstructores(anyCollection())).thenReturn(Map.of("i1", "Instructor Completo"));
+
+        ResumenDeporteInstructor r = resumen();
+
+        assertEquals(1, r.porInstructor().size());
+        PorInstructor p = r.porInstructor().get(0);
+        assertEquals("Instructor Completo", p.instructor());
+        assertEquals(4, p.cursosOfertados());   // 1 + 2 + 1
+        assertEquals(6, p.inscritos().total());   // 2 + 3 + 1
+        assertEquals(12, p.atenciones().total());  // 4 + 6 + 2
+        assertEquals(3, p.deportes().size());
+        assertEquals(List.of("Ajedrez", "Futsal", "Voleibol"), p.deportes().stream().map(Fila::deporte).sorted().toList());
+        for (Fila d : p.deportes()) {
+            Fila enDetalle = r.filas().stream().filter(f -> f.deporte().equals(d.deporte())).findFirst().orElseThrow();
+            assertEquals(enDetalle.cursosOfertados(), d.cursosOfertados());
+            assertEquals(enDetalle.inscritos().total(), d.inscritos().total());
+            assertEquals(enDetalle.atenciones().total(), d.atenciones().total());
+        }
+    }
+
+    @Test
+    void personaQueAsisteADosDeportesDelMismoInstructor_cuentaUnaVezEnAsistentes_peroLaSumaPorDeporteCuentaDosVeces() {
+        when(gateway.atenciones(any())).thenReturn(List.of(
+                cruda("Voleibol", "i1", "Estudiante", "M", 1, 1), cruda("Futsal", "i1", "Estudiante", "M", 1, 1)));
+        // La misma persona asiste a los dos deportes del mismo instructor: la consulta real por instructor la cuenta una sola vez.
+        when(gateway.asistentesPorInstructor(any())).thenReturn(List.of(asistencia("i1", "Estudiante", "M", 1)));
+        when(gateway.nombresInstructores(anyCollection())).thenReturn(Map.of("i1", "Instructor Multi"));
+
+        ResumenDeporteInstructor r = resumen();
+
+        long sumaAsistentesPorDeporte = r.filas().stream().mapToLong(f -> f.asistentes().total()).sum();
+        assertEquals(2, sumaAsistentesPorDeporte);   // la fila de cada deporte SI la cuenta dos veces
+        assertEquals(1, r.porInstructor().get(0).asistentes().total());   // pero el instructor la cuenta una sola vez
+    }
+
+    @Test
+    void sinInstructor_juntaTodosSusDeportesEnUnaSolaEntrada() {
+        when(gateway.inscritos(any())).thenReturn(List.of(
+                cruda("Voleibol", null, "Estudiante", "M", 1, 1), cruda("Futsal", null, "Estudiante", "F", 1, 1)));
+
+        ResumenDeporteInstructor r = resumen();
+
+        assertEquals(1, r.porInstructor().size());
+        assertEquals("Sin instructor", r.porInstructor().get(0).instructor());
+        assertEquals(2, r.porInstructor().get(0).deportes().size());
+        assertEquals(2, r.porInstructor().get(0).inscritos().total());
+    }
+
+    @Test
+    void filtros_sonConsistentesEntrePorInstructorYDetallePorDeporte() {
+        when(gateway.inscritos(any())).thenReturn(List.of(cruda("Voleibol", "i1", "Estudiante", "F", 3, 3)));
+        when(gateway.nombresInstructores(anyCollection())).thenReturn(Map.of("i1", "Instructora Filtrada"));
+
+        ResumenDeporteInstructor r = servicio.resumenDeporteInstructor(2026, 10, "Voleibol", null, null, "F", "Ingenieria", null, null, null);
+
+        assertEquals(r.totales().inscritos().total(), r.totalGeneralPorInstructor().inscritos().total());
+        assertEquals(r.filas().get(0).inscritos().total(), r.porInstructor().get(0).inscritos().total());
+    }
+
+    @Test
+    void porVinculo_sumaElTotalDeInscritos() {
+        when(gateway.inscritos(any())).thenReturn(List.of(
+                cruda("Voleibol", "i1", "Estudiante", "M", 2, 2), cruda("Futsal", "i1", "Docente", "F", 3, 3)));
+
+        PorInstructor p = resumen().porInstructor().get(0);
+
+        long sumaPorVinculo = p.porVinculo().stream().mapToLong(ResumenDeporteInstructor.PorVinculo::inscritos).sum();
+        assertEquals(p.inscritos().total(), sumaPorVinculo);
+    }
+
+    @Test
+    void ordenEstable_nombresPrimero_sinNombreDespues_sinInstructorAlFinal() {
+        when(gateway.inscritos(any())).thenReturn(List.of(
+                cruda("Voleibol", null, "Estudiante", "M", 1, 1), cruda("Futsal", "cedula-9999", "Estudiante", "M", 1, 1),
+                cruda("Ajedrez", "i1", "Estudiante", "M", 1, 1), cruda("Judo", "i2", "Estudiante", "M", 1, 1)));
+        when(gateway.nombresInstructores(anyCollection())).thenReturn(Map.of("i1", "Zoila", "i2", "Beatriz"));
+
+        List<String> orden = resumen().porInstructor().stream().map(PorInstructor::instructor).toList();
+
+        assertEquals(List.of("Beatriz", "Zoila", "Instructor sin nombre registrado", "Sin instructor"), orden);
+    }
+
+    @Test
+    void camposAntiguosDeLaRespuesta_noCambian() {
+        when(gateway.inscritos(any())).thenReturn(List.of(cruda("Voleibol", "i1", "Estudiante", "M", 1, 1)));
+        when(gateway.nombresInstructores(anyCollection())).thenReturn(Map.of("i1", "Instructor A"));
+
+        ResumenDeporteInstructor r = resumen();
+
+        assertEquals(1, r.filas().size());
+        assertEquals(1, r.subtotalesPorDeporte().size());
+        assertEquals(1, r.totales().inscritos().total());
+        assertEquals(List.of("familiares", "postgrado", "tipoVinculacionInstructor"), r.noDisponible());
     }
 }
