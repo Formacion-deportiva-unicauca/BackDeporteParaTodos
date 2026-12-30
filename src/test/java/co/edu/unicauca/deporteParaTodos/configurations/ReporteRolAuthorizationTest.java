@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosEntrada.IReporteServicio;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.OpcionesReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.TendenciaReporte;
 import co.edu.unicauca.deporteParaTodos.infraestructura.adaptadores.adaptadoresPrimarios.adaptadorRest.api.ReporteRest;
 
 /** Los reportes son solo del Coordinador: cualquier otro rol (y sin token) no llega al servicio. Mismo patron que RolAuthorizationTest. */
@@ -85,6 +86,34 @@ class ReporteRolAuthorizationTest {
         mockMvc.perform(get("/api/v2/reportes/mensual").param("anio", "2026").param("mes", "10")
                 .header("Authorization", "Bearer " + token("Coordinador")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.anio").value(2026)).andExpect(jsonPath("$.mes").value(10));
+    }
+
+    @Test
+    void tendencia_conRolAlumno_retorna403_ySinTocarElServicio() throws Exception {
+        mockMvc.perform(get("/api/v2/reportes/mensual/tendencia").param("anio", "2026").param("mes", "10")
+                .header("Authorization", "Bearer " + token("Alumno"))).andExpect(status().isForbidden());
+        verify(servicio, never()).tendencia(anyInt(), anyInt(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void tendencia_sinToken_retorna401() throws Exception {
+        mockMvc.perform(get("/api/v2/reportes/mensual/tendencia").param("anio", "2026").param("mes", "10"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tendencia_conRolCoordinador_retorna200_yPasaLosFiltrosAlServicio() throws Exception {
+        when(servicio.tendencia(anyInt(), anyInt(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new TendenciaReporte(List.of()));
+
+        mockMvc.perform(get("/api/v2/reportes/mensual/tendencia").param("anio", "2026").param("mes", "10").param("meses", "3")
+                .param("disciplina", "Voleibol").param("modalidad", "Semillero").param("publico", "MIXTO")
+                .param("vinculo", "Docente,Contratista").param("genero", "F").param("facultad", "Ingenieria")
+                .param("categoria", "Recreativo").param("curso", "Natacion").param("programa", "Ingenieria de Sistemas")
+                .header("Authorization", "Bearer " + token("Coordinador"))).andExpect(status().isOk());
+
+        verify(servicio).tendencia(2026, 10, 3, "Voleibol", "Semillero", "MIXTO", List.of("Docente", "Contratista"), "F",
+                "Ingenieria", "Recreativo", "Natacion", "Ingenieria de Sistemas");
     }
 
     @Test
