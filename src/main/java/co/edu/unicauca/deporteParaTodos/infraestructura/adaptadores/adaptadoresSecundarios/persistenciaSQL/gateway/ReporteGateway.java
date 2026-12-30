@@ -11,8 +11,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IReporteGateway;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaReporte;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaTendencia;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConteoMes;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.CursoConActividad;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaMes;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaReporte;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.RangoMes;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
@@ -169,6 +173,41 @@ public class ReporteGateway implements IReporteGateway {
     private static final String SQL_MODALIDADES = "SELECT CAT_TITULO FROM tbl_categoria_curso WHERE META_ELIMINADO = 0 "
             + "AND LOWER(TRIM(CAT_TITULO)) NOT IN ('representativa institucional')";
 
+    /**
+     * Igual que DESDE_INSCRIPCIONES, pero contra la CTE "meses" (una fila por mes de la tendencia, con su propio mesInicio/
+     * mesFin) en vez de un unico :inicio/:finExclusivo: asi los "meses" meses pedidos se resuelven en UNA sola consulta, no
+     * en una por mes. FILTRO_CURSO y FILTRO_PERSONA no dependen del mes: se reutilizan tal cual.
+     */
+    private static final String DESDE_INSCRIPCIONES_TENDENCIA = """
+            FROM meses m
+            JOIN tbl_inscripcion i ON i.INSCR_FECHAINSCRIPCION < m.mesFin
+                                   AND (i.INSCR_FECHADESVINCULACION IS NULL OR i.INSCR_FECHADESVINCULACION >= m.mesInicio)
+            JOIN tbl_alumno al ON al.PERF_ID = i.PERF_ID
+            JOIN tbl_perfil p ON p.PERF_ID = i.PERF_ID
+            """ + UNIONES_GRUPO_INSCRIPCION + """
+            WHERE i.META_ELIMINADO = 0 AND i.INSCR_ESTADO = 'INSCRITO'
+            """ + FILTRO_CURSO + FILTRO_PERSONA;
+
+    /** Igual que DESDE_ATENCIONES, pero contra la CTE "meses" (ver DESDE_INSCRIPCIONES_TENDENCIA). */
+    private static final String DESDE_ATENCIONES_TENDENCIA = """
+            FROM meses m
+            JOIN tbl_clase cl ON cl.CLS_FECHA >= m.mesInicio AND cl.CLS_FECHA < m.mesFin
+            JOIN tbl_asistencia a ON a.CLS_CODIGO = cl.CLS_CODIGO
+            JOIN tbl_alumno al ON al.PERF_ID = a.PERF_ID
+            JOIN tbl_perfil p ON p.PERF_ID = a.PERF_ID
+            """ + UNIONES_GRUPO_CLASE + """
+            WHERE cl.META_ELIMINADO = 0 AND a.META_ELIMINADO = 0 AND a.ASI_ESTADO = 'PRESENTE'
+            """ + FILTRO_CURSO + FILTRO_PERSONA;
+
+    private static final String SQL_TENDENCIA_INSCRITOS =
+            "SELECT m.anio, m.mes, p.PERF_SEXO, COUNT(*) " + DESDE_INSCRIPCIONES_TENDENCIA + " GROUP BY m.anio, m.mes, p.PERF_SEXO";
+    private static final String SQL_TENDENCIA_ATENCIONES =
+            "SELECT m.anio, m.mes, p.PERF_SEXO, COUNT(*) " + DESDE_ATENCIONES_TENDENCIA + " GROUP BY m.anio, m.mes, p.PERF_SEXO";
+    private static final String SQL_TENDENCIA_PERSONAS_INSCRITAS =
+            "SELECT m.anio, m.mes, COUNT(DISTINCT i.PERF_ID) " + DESDE_INSCRIPCIONES_TENDENCIA + " GROUP BY m.anio, m.mes";
+    private static final String SQL_TENDENCIA_PERSONAS_ATENDIDAS =
+            "SELECT m.anio, m.mes, COUNT(DISTINCT a.PERF_ID) " + DESDE_ATENCIONES_TENDENCIA + " GROUP BY m.anio, m.mes";
+
     @PersistenceContext
     private EntityManager em;
 
@@ -283,6 +322,112 @@ public class ReporteGateway implements IReporteGateway {
     @SuppressWarnings("unchecked")
     public List<String> modalidades() {
         return em.createNativeQuery(SQL_MODALIDADES).getResultList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FilaCrudaMes> tendenciaInscritos(ConsultaTendencia q) {
+        Query query = em.createNativeQuery(conMeses(q.meses().size(), SQL_TENDENCIA_INSCRITOS));
+        enlazarMesesInscripciones(query, q.meses());
+        enlazarCurso(query, q);
+        enlazarPersona(query, q);
+        return filasMes(query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FilaCrudaMes> tendenciaAtenciones(ConsultaTendencia q) {
+        Query query = em.createNativeQuery(conMeses(q.meses().size(), SQL_TENDENCIA_ATENCIONES));
+        enlazarMesesAtenciones(query, q.meses());
+        enlazarCurso(query, q);
+        enlazarPersona(query, q);
+        return filasMes(query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ConteoMes> tendenciaPersonasDistintasInscritas(ConsultaTendencia q) {
+        Query query = em.createNativeQuery(conMeses(q.meses().size(), SQL_TENDENCIA_PERSONAS_INSCRITAS));
+        enlazarMesesInscripciones(query, q.meses());
+        enlazarCurso(query, q);
+        enlazarPersona(query, q);
+        return conteosMes(query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ConteoMes> tendenciaPersonasDistintasAtendidas(ConsultaTendencia q) {
+        Query query = em.createNativeQuery(conMeses(q.meses().size(), SQL_TENDENCIA_PERSONAS_ATENDIDAS));
+        enlazarMesesAtenciones(query, q.meses());
+        enlazarCurso(query, q);
+        enlazarPersona(query, q);
+        return conteosMes(query);
+    }
+
+    /**
+     * "WITH meses AS (SELECT :anio0 AS anio, :mes0 AS mes, :inicio0 AS mesInicio, :fin0 AS mesFin UNION ALL ...)" seguido de
+     * la consulta dada: cantidad sale de meses.size() (el servicio ya valido que este entre 2 y 12); todos los valores viajan
+     * como parametros enlazados, solo la CANTIDAD de bloques (un entero ya validado) varia el texto del SQL.
+     */
+    private static String conMeses(int cantidad, String consultaSobreMeses) {
+        StringBuilder cte = new StringBuilder("WITH meses AS (");
+        for (int i = 0; i < cantidad; i++) {
+            if (i > 0) {
+                cte.append(" UNION ALL ");
+            }
+            cte.append("SELECT :anio").append(i).append(" AS anio, :mes").append(i).append(" AS mes, :inicio").append(i)
+                    .append(" AS mesInicio, :fin").append(i).append(" AS mesFin");
+        }
+        return cte.append(") ").append(consultaSobreMeses).toString();
+    }
+
+    private static void enlazarMesesInscripciones(Query query, List<RangoMes> meses) {
+        for (int i = 0; i < meses.size(); i++) {
+            RangoMes r = meses.get(i);
+            query.setParameter("anio" + i, r.anio());
+            query.setParameter("mes" + i, r.mes());
+            query.setParameter("inicio" + i, LocalDateTime.of(r.inicio(), java.time.LocalTime.MIDNIGHT));
+            query.setParameter("fin" + i, LocalDateTime.of(r.finExclusivo(), java.time.LocalTime.MIDNIGHT));
+        }
+    }
+
+    private static void enlazarMesesAtenciones(Query query, List<RangoMes> meses) {
+        for (int i = 0; i < meses.size(); i++) {
+            RangoMes r = meses.get(i);
+            query.setParameter("anio" + i, r.anio());
+            query.setParameter("mes" + i, r.mes());
+            query.setParameter("inicio" + i, r.inicio());
+            query.setParameter("fin" + i, r.finExclusivo());
+        }
+    }
+
+    private static void enlazarCurso(Query query, ConsultaTendencia q) {
+        query.setParameter("disciplina", q.disciplina());
+        query.setParameter("modalidad", q.modalidad());
+        query.setParameter("publico", q.publico());
+        query.setParameter("categoriaCurso", q.categoriaCurso());
+        query.setParameter("nombreCurso", q.curso());
+    }
+
+    private static void enlazarPersona(Query query, ConsultaTendencia q) {
+        query.setParameter("vinculos", q.vinculos());
+        query.setParameter("genero", q.genero());
+        query.setParameter("facultad", q.facultad());
+        query.setParameter("programa", q.programa());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<FilaCrudaMes> filasMes(Query query) {
+        List<Object[]> crudas = query.getResultList();
+        return crudas.stream()
+                .map(o -> new FilaCrudaMes(((Number) o[0]).intValue(), ((Number) o[1]).intValue(), (String) o[2], numero(o[3])))
+                .toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ConteoMes> conteosMes(Query query) {
+        List<Object[]> crudas = query.getResultList();
+        return crudas.stream().map(o -> new ConteoMes(((Number) o[0]).intValue(), ((Number) o[1]).intValue(), numero(o[2]))).toList();
     }
 
     @Override

@@ -19,10 +19,16 @@ import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosEntrada.IRepor
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IReporteGateway;
 import co.edu.unicauca.deporteParaTodos.dominio.excepciones.DatosInvalidosExcepcion;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaReporte;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaTendencia;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConteoMes;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.CursoConActividad;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaMes;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.OpcionesReporte;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.RangoMes;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.ConteoGenero;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.TendenciaReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.Calidad;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.ConteoGenero;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.ConteoTotalGeneral;
@@ -48,6 +54,8 @@ public class ReporteServicio implements IReporteServicio {
     static final List<String> PUBLICOS = List.of("ESTUDIANTE", "FUNCIONARIO", "MIXTO");
     private static final int ANIO_MINIMO = 2000;
     private static final int ANIO_MAXIMO = 2100;
+    private static final int TENDENCIA_MESES_MINIMO = 2;
+    private static final int TENDENCIA_MESES_MAXIMO = 12;
 
     private final IReporteGateway gateway;
     private final Clock clock;
@@ -121,6 +129,78 @@ public class ReporteServicio implements IReporteServicio {
         return new ConsultaReporte(ym.atDay(1), ym.plusMonths(1).atDay(1), LocalDate.now(reloj), vacioANulo(disciplina),
                 modalidadFiltro, publicoFiltro, expandirVinculos(vinculos), generoFiltro, vacioANulo(facultad),
                 categoriaCursoFiltro, cursoFiltro, vacioANulo(programa));
+    }
+
+    /**
+     * Tendencia de varios meses: reutiliza prepararConsulta() solo para validar anio/mes (del ultimo mes) y normalizar los
+     * filtros (mismas reglas y mismos errores 422 que mensual()); el rango de fechas de esa llamada no se usa, cada mes de
+     * la serie tiene su propio RangoMes. Las 4 consultas al gateway (inscritos, atenciones, personas distintas de cada una)
+     * resuelven TODOS los meses pedidos de una vez (ver IReporteGateway.tendenciaInscritos), nunca una consulta por mes.
+     */
+    @Override
+    public TendenciaReporte tendencia(int anio, int mes, int meses, String disciplina, String modalidad, String publico,
+            List<String> vinculos, String genero, String facultad, String categoriaCurso, String curso, String programa) {
+        if (meses < TENDENCIA_MESES_MINIMO || meses > TENDENCIA_MESES_MAXIMO) {
+            throw new DatosInvalidosExcepcion("meses debe estar entre " + TENDENCIA_MESES_MINIMO + " y " + TENDENCIA_MESES_MAXIMO);
+        }
+        ConsultaReporte ultima = prepararConsulta(anio, mes, disciplina, modalidad, publico, vinculos, genero, facultad,
+                categoriaCurso, curso, programa, clock);
+
+        YearMonth ultimoMes = YearMonth.of(anio, mes);
+        List<RangoMes> rangos = new ArrayList<>();
+        for (int i = meses - 1; i >= 0; i--) {
+            YearMonth ym = ultimoMes.minusMonths(i);
+            rangos.add(new RangoMes(ym.getYear(), ym.getMonthValue(), ym.atDay(1), ym.plusMonths(1).atDay(1)));
+        }
+        ConsultaTendencia consulta = new ConsultaTendencia(rangos, ultima.disciplina(), ultima.modalidad(), ultima.publico(),
+                ultima.vinculos(), ultima.genero(), ultima.facultad(), ultima.categoriaCurso(), ultima.curso(), ultima.programa());
+
+        Map<String, long[]> inscritosPorMes = acumularPorMes(gateway.tendenciaInscritos(consulta));
+        Map<String, long[]> atencionesPorMes = acumularPorMes(gateway.tendenciaAtenciones(consulta));
+        Map<String, Long> distintasInscritasPorMes = indexarConteoMes(gateway.tendenciaPersonasDistintasInscritas(consulta));
+        Map<String, Long> distintasAtendidasPorMes = indexarConteoMes(gateway.tendenciaPersonasDistintasAtendidas(consulta));
+
+        List<TendenciaReporte.Mes> listaMeses = new ArrayList<>();
+        for (RangoMes r : rangos) {
+            String clave = claveMes(r.anio(), r.mes());
+            listaMeses.add(new TendenciaReporte.Mes(r.anio(), r.mes(), conteoGenero(inscritosPorMes.get(clave)),
+                    conteoGenero(atencionesPorMes.get(clave)), distintasInscritasPorMes.getOrDefault(clave, 0L),
+                    distintasAtendidasPorMes.getOrDefault(clave, 0L)));
+        }
+        return new TendenciaReporte(listaMeses);
+    }
+
+    private static String claveMes(int anio, int mes) {
+        return anio + "-" + mes;
+    }
+
+    /** Acumula [hombres, mujeres, sinDato] por mes; sinDato siempre sale en 0 (el esquema solo admite M/F), igual que ConteoGenero. */
+    private static Map<String, long[]> acumularPorMes(List<FilaCrudaMes> filas) {
+        Map<String, long[]> acum = new LinkedHashMap<>();
+        for (FilaCrudaMes f : filas) {
+            long[] v = acum.computeIfAbsent(claveMes(f.anio(), f.mes()), k -> new long[3]);
+            if ("M".equals(f.sexo())) {
+                v[0] += f.total();
+            } else if ("F".equals(f.sexo())) {
+                v[1] += f.total();
+            } else {
+                v[2] += f.total();
+            }
+        }
+        return acum;
+    }
+
+    private static Map<String, Long> indexarConteoMes(List<ConteoMes> conteos) {
+        Map<String, Long> mapa = new LinkedHashMap<>();
+        conteos.forEach(c -> mapa.put(claveMes(c.anio(), c.mes()), c.personas()));
+        return mapa;
+    }
+
+    private static ConteoGenero conteoGenero(long[] v) {
+        if (v == null) {
+            return new ConteoGenero(0, 0, 0, 0);
+        }
+        return new ConteoGenero(v[0], v[1], v[2], v[0] + v[1] + v[2]);
     }
 
     @Override

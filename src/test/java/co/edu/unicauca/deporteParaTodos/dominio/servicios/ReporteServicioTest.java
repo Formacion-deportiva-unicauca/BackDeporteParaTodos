@@ -25,13 +25,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import co.edu.unicauca.deporteParaTodos.aplicacion.puertos.puertosSalida.IReporteGateway;
 import co.edu.unicauca.deporteParaTodos.dominio.excepciones.DatosInvalidosExcepcion;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaReporte;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaTendencia;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConteoMes;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaMes;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaReporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.OpcionesReporte;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.RangoMes;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.DetalleDeporte;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.Fila;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.FilaCurso;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ReporteMensual.PorVinculo;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.TendenciaReporte;
 
 @ExtendWith(MockitoExtension.class)
 class ReporteServicioTest {
@@ -473,5 +478,116 @@ class ReporteServicioTest {
     @Test
     void relojFijo_esElDeBogota() {
         assertEquals(Instant.parse("2026-11-19T05:00:00Z"), LocalDate.of(2026, 11, 19).atStartOfDay(BOGOTA).toInstant());
+    }
+
+    // ── Tendencia mensual ───────────────────────────────────────────────────
+
+    @Test
+    void tendencia_mesesFueraDeRango_esInvalido() {
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.tendencia(2026, 10, 1, null, null, null, null, null, null, null, null, null));
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.tendencia(2026, 10, 13, null, null, null, null, null, null, null, null, null));
+    }
+
+    @Test
+    void tendencia_mesesEnLosLimites_2y12_noLanzan() {
+        when(gateway.tendenciaInscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(gateway.tendenciaAtenciones(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(gateway.tendenciaPersonasDistintasInscritas(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(gateway.tendenciaPersonasDistintasAtendidas(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+
+        TendenciaReporte dos = servicio.tendencia(2026, 10, 2, null, null, null, null, null, null, null, null, null);
+        TendenciaReporte doce = servicio.tendencia(2026, 10, 12, null, null, null, null, null, null, null, null, null);
+
+        assertEquals(2, dos.meses().size());
+        assertEquals(12, doce.meses().size());
+    }
+
+    @Test
+    void tendencia_porDefecto_sinMesesExplicito_elServicioNoDecideElDefecto() {
+        // El valor por defecto (6) lo fija el @RequestParam del controlador; el servicio solo valida el rango [2,12].
+        assertThrows(DatosInvalidosExcepcion.class, () -> servicio.tendencia(2026, 10, 0, null, null, null, null, null, null, null, null, null));
+    }
+
+    @Test
+    void tendencia_cruceDeAnio_eneroConTresMeses_incluyeNoviembreYDiciembreDelAnioAnterior() {
+        when(gateway.tendenciaInscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(gateway.tendenciaAtenciones(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(gateway.tendenciaPersonasDistintasInscritas(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(gateway.tendenciaPersonasDistintasAtendidas(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        ArgumentCaptor<ConsultaTendencia> captor = ArgumentCaptor.forClass(ConsultaTendencia.class);
+
+        TendenciaReporte r = servicio.tendencia(2026, 1, 3, null, null, null, null, null, null, null, null, null);
+
+        verify(gateway).tendenciaInscritos(captor.capture());
+        List<RangoMes> meses = captor.getValue().meses();
+        assertEquals(3, meses.size());
+        assertEquals(new RangoMes(2025, 11, LocalDate.of(2025, 11, 1), LocalDate.of(2025, 12, 1)), meses.get(0));
+        assertEquals(new RangoMes(2025, 12, LocalDate.of(2025, 12, 1), LocalDate.of(2026, 1, 1)), meses.get(1));
+        assertEquals(new RangoMes(2026, 1, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1)), meses.get(2));
+        // La respuesta sigue el mismo orden: del mas antiguo al mas reciente.
+        assertEquals(2025, r.meses().get(0).anio());
+        assertEquals(11, r.meses().get(0).mes());
+        assertEquals(2026, r.meses().get(2).anio());
+        assertEquals(1, r.meses().get(2).mes());
+    }
+
+    @Test
+    void tendencia_serieConHuecos_elMesSinDatosSaleEnCeros_yLosDemasConservanSusCifras() {
+        when(gateway.tendenciaInscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                new FilaCrudaMes(2026, 8, "M", 3), new FilaCrudaMes(2026, 8, "F", 2), new FilaCrudaMes(2026, 10, "M", 1)));
+        when(gateway.tendenciaAtenciones(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(new FilaCrudaMes(2026, 10, "F", 4)));
+        when(gateway.tendenciaPersonasDistintasInscritas(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(new ConteoMes(2026, 8, 5), new ConteoMes(2026, 10, 1)));
+        when(gateway.tendenciaPersonasDistintasAtendidas(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(new ConteoMes(2026, 10, 1)));
+
+        TendenciaReporte r = servicio.tendencia(2026, 10, 3, null, null, null, null, null, null, null, null, null);
+
+        assertEquals(3, r.meses().size());
+        TendenciaReporte.Mes agosto = r.meses().get(0);
+        TendenciaReporte.Mes septiembre = r.meses().get(1);
+        TendenciaReporte.Mes octubre = r.meses().get(2);
+        assertEquals(8, agosto.mes());
+        assertEquals(3, agosto.inscritos().hombres());
+        assertEquals(2, agosto.inscritos().mujeres());
+        assertEquals(0, agosto.inscritos().sinDato());
+        assertEquals(5, agosto.inscritos().total());
+        assertEquals(0, agosto.atenciones().total());
+        assertEquals(5, agosto.personasDistintasInscritas());
+        assertEquals(0, agosto.personasDistintasAtendidas());
+        // Setiembre no tiene ningun dato: sale con todo en cero, no se omite de la serie.
+        assertEquals(9, septiembre.mes());
+        assertEquals(0, septiembre.inscritos().total());
+        assertEquals(0, septiembre.atenciones().total());
+        assertEquals(0, septiembre.personasDistintasInscritas());
+        assertEquals(0, septiembre.personasDistintasAtendidas());
+        assertEquals(10, octubre.mes());
+        assertEquals(1, octubre.inscritos().total());
+        assertEquals(4, octubre.atenciones().total());
+        assertEquals(1, octubre.personasDistintasInscritas());
+        assertEquals(1, octubre.personasDistintasAtendidas());
+    }
+
+    @Test
+    void tendencia_pasaLosFiltrosYaNormalizadosAlGateway() {
+        when(gateway.tendenciaInscritos(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(gateway.tendenciaAtenciones(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(gateway.tendenciaPersonasDistintasInscritas(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        when(gateway.tendenciaPersonasDistintasAtendidas(org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+        ArgumentCaptor<ConsultaTendencia> captor = ArgumentCaptor.forClass(ConsultaTendencia.class);
+
+        servicio.tendencia(2026, 10, 2, "Voleibol", "  SEMILLERO  ", "mixto", List.of("Docente"), "f", "Ingenieria",
+                "Recreativo", "Natacion", "Ingenieria de Sistemas");
+
+        verify(gateway).tendenciaInscritos(captor.capture());
+        ConsultaTendencia c = captor.getValue();
+        assertEquals("Voleibol", c.disciplina());
+        assertEquals("semillero", c.modalidad());
+        assertEquals("MIXTO", c.publico());
+        assertEquals(List.of("Docente"), c.vinculos());
+        assertEquals("F", c.genero());
+        assertEquals("Ingenieria", c.facultad());
+        assertEquals("Recreativo", c.categoriaCurso());
+        assertEquals("Natacion", c.curso());
+        assertEquals("Ingenieria de Sistemas", c.programa());
     }
 }

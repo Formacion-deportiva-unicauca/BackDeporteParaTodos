@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.Map;
 
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaReporte;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConsultaTendencia;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.ConteoMes;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.CursoConActividad;
+import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaMes;
 import co.edu.unicauca.deporteParaTodos.dominio.modelo.FilaCrudaReporte;
 
 /** Consultas de solo lectura del reporte mensual. */
@@ -43,4 +46,19 @@ public interface IReporteGateway {
     List<String> modalidades();
 
     List<String> facultades();
+
+    /**
+     * Inscripciones INSCRITO vigentes en algun momento de cada mes de la tendencia, por mes y genero, en UNA sola consulta
+     * (une los meses pedidos contra la misma logica de inscritos(), en vez de repetir la consulta mes por mes).
+     */
+    List<FilaCrudaMes> tendenciaInscritos(ConsultaTendencia consulta);
+
+    /** Igual que tendenciaInscritos, pero para atenciones (asistencia PRESENTE) de cada mes. */
+    List<FilaCrudaMes> tendenciaAtenciones(ConsultaTendencia consulta);
+
+    /** Personas distintas inscritas, por mes de la tendencia. */
+    List<ConteoMes> tendenciaPersonasDistintasInscritas(ConsultaTendencia consulta);
+
+    /** Personas distintas atendidas, por mes de la tendencia. */
+    List<ConteoMes> tendenciaPersonasDistintasAtendidas(ConsultaTendencia consulta);
 }
